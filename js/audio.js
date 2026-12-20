@@ -12,6 +12,7 @@ export function createAudioManager({ onFallback = null } = {}) {
   const readyKeys = new Set();
   const audioCache = new Map();
   let currentAudio = null;
+  let cancelPendingWait = null;
   let lastFallbackToastAt = new Map();
 
   function getAudioPath(letter) {
@@ -23,6 +24,11 @@ export function createAudioManager({ onFallback = null } = {}) {
   }
 
   function stop() {
+    if (cancelPendingWait) {
+      const cancel = cancelPendingWait;
+      cancelPendingWait = null;
+      cancel();
+    }
     if (currentAudio) {
       try {
         currentAudio.pause();
@@ -44,7 +50,7 @@ export function createAudioManager({ onFallback = null } = {}) {
     }
   }
 
-  function loadAndPlayKey(cacheKey, filePath, letter, { forceToast = false } = {}) {
+  function loadAndPlayKey(cacheKey, filePath, letter, { forceToast = false, waitForEnd = false } = {}) {
     stop();
 
     if (!filePath) {
@@ -64,27 +70,27 @@ export function createAudioManager({ onFallback = null } = {}) {
 
     return new Promise((resolve) => {
       let settled = false;
+      let audio = audioCache.get(cacheKey);
+
+      const cleanup = () => {
+        if (!audio) return;
+        audio.removeEventListener("error", onError);
+        audio.removeEventListener("ended", onEnded);
+      };
+
       const finish = (result) => {
         if (settled) return;
         settled = true;
+        if (cancelPendingWait === onCancel) {
+          cancelPendingWait = null;
+        }
         resolve(result);
       };
 
-      let audio = audioCache.get(cacheKey);
-      if (!audio) {
-        audio = new Audio();
-        audio.preload = "none";
-        audio.src = filePath;
-        audioCache.set(cacheKey, audio);
-      } else {
-        try {
-          audio.currentTime = 0;
-        } catch {
-          // ignore if media not yet seekable
-        }
-      }
-
-      currentAudio = audio;
+      const onCancel = () => {
+        cleanup();
+        finish({ ok: false, reason: "stopped" });
+      };
 
       const onError = () => {
         cleanup();
@@ -99,12 +105,28 @@ export function createAudioManager({ onFallback = null } = {}) {
       const onEnded = () => {
         cleanup();
         if (currentAudio === audio) currentAudio = null;
+        if (waitForEnd) {
+          finish({ ok: true });
+        }
       };
 
-      const cleanup = () => {
-        audio.removeEventListener("error", onError);
-        audio.removeEventListener("ended", onEnded);
-      };
+      if (!audio) {
+        audio = new Audio();
+        audio.preload = "none";
+        audio.src = filePath;
+        audioCache.set(cacheKey, audio);
+      } else {
+        try {
+          audio.currentTime = 0;
+        } catch {
+          // ignore if media not yet seekable
+        }
+      }
+
+      currentAudio = audio;
+      if (waitForEnd) {
+        cancelPendingWait = onCancel;
+      }
 
       audio.addEventListener("error", onError, { once: true });
       audio.addEventListener("ended", onEnded, { once: true });
@@ -115,13 +137,19 @@ export function createAudioManager({ onFallback = null } = {}) {
           .then(() => {
             readyKeys.add(cacheKey);
             missingKeys.delete(cacheKey);
-            finish({ ok: true });
+            if (!waitForEnd) {
+              finish({ ok: true });
+            }
           })
           .catch((err) => {
             cleanup();
             if (currentAudio === audio) currentAudio = null;
+            if (settled) return;
             const isAutoplayBlock = err && err.name === "NotAllowedError";
-            if (isAutoplayBlock) {
+            const isAbort = err && err.name === "AbortError";
+            if (isAbort) {
+              finish({ ok: false, reason: "stopped" });
+            } else if (isAutoplayBlock) {
               notifyFallback(letter, cacheKey, "autoplay", forceToast);
               finish({ ok: false, reason: "autoplay" });
             } else {
@@ -134,33 +162,39 @@ export function createAudioManager({ onFallback = null } = {}) {
           });
       } else {
         readyKeys.add(cacheKey);
-        finish({ ok: true });
+        if (!waitForEnd) {
+          finish({ ok: true });
+        }
       }
     });
   }
 
   function playLetter(letter) {
-    return loadAndPlayKey(letter.id, getAudioPath(letter), letter, { forceToast: false });
+    return loadAndPlayKey(letter.id, getAudioPath(letter), letter, { forceToast: false, waitForEnd: false });
+  }
+
+  function playLetterUntilEnded(letter) {
+    return loadAndPlayKey(letter.id, getAudioPath(letter), letter, { forceToast: false, waitForEnd: true });
   }
 
   function playLetterName(letter) {
     if (!letter.nameAudioFile) {
       return Promise.resolve({ ok: false, reason: "missing" });
     }
-    return loadAndPlayKey(`name:${letter.id}`, getNameAudioPath(letter), letter, { forceToast: false });
+    return loadAndPlayKey(`name:${letter.id}`, getNameAudioPath(letter), letter, { forceToast: false, waitForEnd: false });
   }
 
   function testClip(letter) {
     missingKeys.delete(letter.id);
     audioCache.delete(letter.id);
-    return loadAndPlayKey(letter.id, getAudioPath(letter), letter, { forceToast: false });
+    return loadAndPlayKey(letter.id, getAudioPath(letter), letter, { forceToast: false, waitForEnd: false });
   }
 
   function testNameClip(letter) {
     const key = `name:${letter.id}`;
     missingKeys.delete(key);
     audioCache.delete(key);
-    return loadAndPlayKey(key, getNameAudioPath(letter), letter, { forceToast: false });
+    return loadAndPlayKey(key, getNameAudioPath(letter), letter, { forceToast: false, waitForEnd: false });
   }
 
   function getStatus(letterId) {
@@ -171,6 +205,7 @@ export function createAudioManager({ onFallback = null } = {}) {
 
   return {
     playLetter,
+    playLetterUntilEnded,
     playLetterName,
     testClip,
     testNameClip,

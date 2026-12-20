@@ -9,11 +9,13 @@ Built with vanilla HTML, CSS, and ES6+ JavaScript, with **zero build step** and 
 - **The Aegean Voyage (6 Ports):** Progress sequentially across **Athens**, **Corinth**, **Ephesus**, **Alexandria**, **Delphi**, and **Patmos** (8 Greek vowel diphthongs). Per-item harbor beacon lanterns light up as each letter or diphthong reaches `Mastered`. The daily new-card setting is a **recommendation / session batch size only**—you can always keep learning new letters and unlocking ports at your own pace.
 - **Sound-First Pedagogy:** Drills prioritize the phoneme (`/k/`, `/g/`, `/a/`) and audio over letter names (*Show Letter Names* toggle is off by default in Settings).
 - **Paired-to-Split SRS Lifecycle:** Letters start paired (`Δ δ`, or `Σ σ ς` for Sigma). When a paired card reaches an interval of **3+ days**, it automatically splits into independent Majuscule, Minuscule (and Final for Sigma) cards initialized at 1 day. Split cards reach **Mastered** at **14+ days**.
-- **4 Exercise Modes:**
+- **6 Exercise Modes:**
   1. **Sound-Out** (`Letter → Phoneme`) with binary self-grading (**Not Yet / Knew It**).
-  2. **Dictation Tile** (`Phoneme → Letter`) with lookalike-weighted distractors.
-  3. **Case Match** (`Majuscule ↔ Minuscule`) pure visual wiring.
-  4. **Blending Board** (unlocks at Port 2) with 56 progressive 2- and 3-tile syllables (including Port 6 consonant + diphthong blends).
+  2. **Sound Match** (`Letter → 3 Auto-Play Phonemes`) with sequential highlight and separate Listen / Choose buttons.
+  3. **Sound Check** (`Letter ↔ Single Sound`) quick **No / Yes** audio verification.
+  4. **Dictation Tile** (`Phoneme → Letter`) with lookalike-weighted distractors.
+  5. **Case Match** (`Majuscule ↔ Minuscule`) pure visual wiring.
+  6. **Blending Board** (unlocks at Port 2) with 56 progressive 2- and 3-tile syllables (including Port 6 consonant + diphthong blends).
 - **Configurable Multi-User Profiles:** Fresh browsers start with a clean onboarding prompt so each learner enters their own name (or imports a JSON backup). Family members and friends can add, rename, switch, or delete learner profiles anytime from the header dropdown or **Settings → Learner Profiles**. Each profile stores isolated progress locally in `localStorage` (`stathmos_v1_<slug>`).
 
 ## Running Locally
@@ -74,6 +76,8 @@ Use **Settings → Audio Test & File Mapping** to verify clips after adding them
 ## Keyboard Shortcuts
 
 - **Sound-Out:** `Space` to reveal / play audio, `R` to replay, `1` Not Yet, `2` Knew It.
+- **Sound Match:** `Space` or `R` to replay all 3 sounds, `1`–`3` to choose a sound, `Enter` to continue after a miss.
+- **Sound Check:** `Space` or `R` to replay, `1` No, `2` Yes, `Enter` to continue after a miss.
 - **Dictation Tile:** `Space` or `R` to replay, `1`–`6` to choose a tile, `Enter` to continue after a miss.
 - **Case Match:** `1`–`4` to choose the opposite-case partner, `Enter` to continue after a miss.
 - **Blending Board:** `Space` to blend/separate tiles, `←` / `→` to step through syllables.

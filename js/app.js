@@ -45,6 +45,8 @@ import {
   renderBlendingBoard,
   renderCaseMatchDrill,
   renderDictationDrill,
+  renderSoundCheckDrill,
+  renderSoundMatchDrill,
   renderSoundOutDrill
 } from "./drills.js";
 
@@ -62,7 +64,8 @@ const state = {
   selectedPortId: 1,
   selectedDrillMode: "auto",
   session: null,
-  activeKeyHandler: null
+  activeKeyHandler: null,
+  activeDrillCleanup: null
 };
 
 const mainEl = document.getElementById("app-main");
@@ -209,6 +212,16 @@ function syncHeaderUI() {
   renderProfileMenu();
 }
 
+function cleanupActiveDrill() {
+  if (typeof state.activeDrillCleanup === "function") {
+    const fn = state.activeDrillCleanup;
+    state.activeDrillCleanup = null;
+    fn();
+  }
+  state.activeKeyHandler = null;
+  audio.stop();
+}
+
 function switchProfile(profileId) {
   state.profileMenuOpen = false;
   if (profileId === state.activeProfileId && state.profile) {
@@ -216,7 +229,7 @@ function switchProfile(profileId) {
     render();
     return;
   }
-  audio.stop();
+  cleanupActiveDrill();
   state.activeProfileId = profileId;
   saveActiveProfileId(profileId);
   state.profile = loadProfile(profileId, state.letters);
@@ -237,8 +250,7 @@ function navigate(view) {
     showToast("Create a learner profile first to begin.");
     return;
   }
-  audio.stop();
-  state.activeKeyHandler = null;
+  cleanupActiveDrill();
   state.currentView = view;
   if (window.location.hash !== `#${view}`) {
     history.replaceState(null, "", `#${view}`);
@@ -1075,8 +1087,8 @@ function renderMapView() {
 }
 
 function renderStudyView() {
+  cleanupActiveDrill();
   mainEl.innerHTML = "";
-  state.activeKeyHandler = null;
 
   if (!state.session) {
     const todayStr = getTodayISO();
@@ -1262,7 +1274,11 @@ function renderStudyView() {
   };
 
   let controller;
-  if (mode === "dictation") {
+  if (mode === "sound-match") {
+    controller = renderSoundMatchDrill(stageHost, params);
+  } else if (mode === "sound-check") {
+    controller = renderSoundCheckDrill(stageHost, params);
+  } else if (mode === "dictation") {
     controller = renderDictationDrill(stageHost, params);
   } else if (mode === "case-match") {
     controller = renderCaseMatchDrill(stageHost, params);
@@ -1270,6 +1286,7 @@ function renderStudyView() {
     controller = renderSoundOutDrill(stageHost, params);
   }
   state.activeKeyHandler = controller.handleKey;
+  state.activeDrillCleanup = typeof controller.cleanup === "function" ? controller.cleanup : null;
 }
 
 function renderBlendingView() {

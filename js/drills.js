@@ -8,11 +8,13 @@ import { formatInterval, getLetterMissCount, previewIntervals } from "./srs.js";
 export const DRILL_MODES = [
   { id: "auto", label: "Auto-Rotate", shortLabel: "Auto" },
   { id: "sound-out", label: "Sound-Out", shortLabel: "Sound-Out" },
+  { id: "sound-match", label: "Sound Match", shortLabel: "Sound Match" },
+  { id: "sound-check", label: "Sound Check", shortLabel: "Sound Check" },
   { id: "dictation", label: "Dictation Tile", shortLabel: "Dictation" },
   { id: "case-match", label: "Case Match", shortLabel: "Case Match" }
 ];
 
-const ROTATION_ORDER = ["sound-out", "dictation", "case-match"];
+const ROTATION_ORDER = ["sound-out", "sound-match", "dictation", "sound-check", "case-match"];
 
 export function pickExerciseMode(card, selectedMode = "auto", cardIndex = 0) {
   if (selectedMode && selectedMode !== "auto") {
@@ -234,6 +236,391 @@ export function renderSoundOutDrill(container, { card, letter, settings, audio, 
         if (e.key === "2") { e.preventDefault(); onGrade("good"); return true; }
       }
       return false;
+    }
+  };
+}
+
+/**
+ * Mode 2b: Sound Match (Letter -> 3 Sequential Auto-Play Phoneme Cards)
+ * Shows one Greek glyph, auto-plays 1 -> 2 -> 3 with active highlight,
+ * and splits each card into Listen (replay) and Choose (submit).
+ */
+export function renderSoundMatchDrill(container, { card, letter, allLetters, cards, settings, audio, portName, onGrade }) {
+  container.innerHTML = "";
+  let resolved = false;
+  let missedOnce = false;
+  let destroyed = false;
+  let seqId = 0;
+
+  const distractors = selectDistractors(letter, allLetters, cards, 2);
+  const options = shuffle([letter, ...distractors]);
+
+  const stage = el("section", "drill-card drill-sound-match");
+
+  const meta = el("div", "drill-meta");
+  meta.appendChild(el("span", "badge badge-mode", { text: "Sound Match" }));
+  meta.appendChild(el("span", "badge badge-form", { text: getFormLabel(card.form) }));
+  meta.appendChild(el("span", "badge badge-port", { text: portName }));
+  stage.appendChild(meta);
+
+  stage.appendChild(el("p", "drill-prompt", { text: "Listen to the 3 sounds and choose the one that matches this letter." }));
+
+  const glyphWrap = el("div", `glyph-display ${card.form === "paired" ? "glyph-paired" : "glyph-single"}`);
+  glyphWrap.appendChild(el("span", "greek-glyph", { text: getGlyphForForm(letter, card.form) }));
+  stage.appendChild(glyphWrap);
+
+  const replayBar = el("div", "dictation-audio-bar");
+  const replayAllBtn = el("button", "btn btn-primary btn-audio-hero", {
+    type: "button",
+    text: "Replay All 3 Sounds  [Space]"
+  });
+  replayBar.appendChild(replayAllBtn);
+  stage.appendChild(replayBar);
+
+  const listEl = el("div", "sound-match-list");
+  const cardEls = [];
+  const chooseBtns = [];
+  const listenBtns = [];
+  const fallbackSlots = [];
+  const feedbackSlot = el("div", "drill-feedback-slot");
+
+  const clearPlaying = () => {
+    for (const c of cardEls) c.classList.remove("is-playing");
+  };
+
+  const pauseMs = (ms, currentSeq) => new Promise((resolve) => {
+    setTimeout(() => resolve(!destroyed && currentSeq === seqId), ms);
+  });
+
+  const playSingle = async (idx) => {
+    if (destroyed) return;
+    seqId += 1;
+    const mySeq = seqId;
+    clearPlaying();
+    cardEls[idx].classList.add("is-playing");
+    const opt = options[idx];
+    const res = await audio.playLetterUntilEnded(opt);
+    if (destroyed || mySeq !== seqId) return;
+    cardEls[idx].classList.remove("is-playing");
+    if (!res.ok && (res.reason === "missing" || res.reason === "unsupported")) {
+      fallbackSlots[idx].textContent = `${opt.phoneme} (${opt.cue.split(" (")[0]})`;
+      fallbackSlots[idx].hidden = false;
+    }
+  };
+
+  const playSequence = async () => {
+    if (destroyed) return;
+    seqId += 1;
+    const mySeq = seqId;
+    clearPlaying();
+    replayAllBtn.classList.remove("btn-pulse-attn");
+    replayAllBtn.textContent = "Playing 1 → 2 → 3…";
+
+    for (let i = 0; i < options.length; i += 1) {
+      if (destroyed || mySeq !== seqId) return;
+      clearPlaying();
+      cardEls[i].classList.add("is-playing");
+      const opt = options[i];
+      const res = await audio.playLetterUntilEnded(opt);
+      if (destroyed || mySeq !== seqId) return;
+
+      if (res.reason === "stopped") {
+        clearPlaying();
+        replayAllBtn.textContent = "Replay All 3 Sounds  [Space]";
+        return;
+      }
+      if (res.reason === "autoplay") {
+        clearPlaying();
+        replayAllBtn.textContent = "Play All 3 Sounds  [Space]";
+        replayAllBtn.classList.add("btn-pulse-attn");
+        return;
+      }
+      if (!res.ok) {
+        fallbackSlots[i].textContent = `${opt.phoneme} (${opt.cue.split(" (")[0]})`;
+        fallbackSlots[i].hidden = false;
+      }
+      cardEls[i].classList.remove("is-playing");
+      if (i < options.length - 1) {
+        const cont = await pauseMs(320, mySeq);
+        if (!cont) return;
+      }
+    }
+
+    if (!destroyed && mySeq === seqId) {
+      clearPlaying();
+      replayAllBtn.textContent = "Replay All 3 Sounds  [Space]";
+    }
+  };
+
+  replayAllBtn.addEventListener("click", playSequence);
+
+  const choose = (idx) => {
+    if (resolved || destroyed) return;
+    seqId += 1;
+    audio.stop();
+    clearPlaying();
+    resolved = true;
+
+    const opt = options[idx];
+    for (const b of chooseBtns) b.disabled = true;
+
+    if (opt.id === letter.id) {
+      cardEls[idx].classList.add("tile-correct");
+      feedbackSlot.innerHTML = "";
+      const msg = el("div", "feedback-banner feedback-good");
+      msg.appendChild(el("strong", "", { text: `Correct: ${letter.phoneme}` }));
+      if (settings.showLetterNames) {
+        msg.appendChild(el("span", "", { text: ` · ${letter.name}` }));
+      }
+      feedbackSlot.appendChild(msg);
+      setTimeout(() => {
+        if (!destroyed) onGrade("good");
+      }, 680);
+    } else {
+      missedOnce = true;
+      cardEls[idx].classList.add("tile-wrong");
+      const rightIdx = options.findIndex((o) => o.id === letter.id);
+      if (rightIdx >= 0) {
+        cardEls[rightIdx].classList.add("tile-reveal-correct");
+      }
+      audio.playLetter(letter);
+
+      feedbackSlot.innerHTML = "";
+      const banner = el("div", "feedback-banner feedback-miss");
+      banner.appendChild(el("div", "", {
+        html: `Not quite — <strong>${getGlyphForForm(letter, card.form)}</strong> is Sound #${rightIdx + 1} (${letter.phoneme} ${letter.cue})${settings.showLetterNames ? ` · ${letter.name}` : ""}.`
+      }));
+      const contBtn = el("button", "btn btn-terracotta", {
+        type: "button",
+        text: "Continue (Re-queue)  [Enter]",
+        onClick: () => onGrade("again")
+      });
+      feedbackSlot.appendChild(banner);
+      feedbackSlot.appendChild(contBtn);
+    }
+  };
+
+  options.forEach((opt, idx) => {
+    const row = el("div", "sound-match-card");
+
+    const listenBtn = el("button", "btn btn-secondary sound-listen-btn", {
+      type: "button",
+      "aria-label": `Listen to sound ${idx + 1}`,
+      onClick: () => playSingle(idx)
+    });
+    listenBtn.appendChild(el("span", "sound-listen-icon", { "aria-hidden": "true", text: "🔊" }));
+    listenBtn.appendChild(el("span", "sound-listen-label", { text: "Listen" }));
+
+    const chooseBtn = el("button", "sound-choose-btn", {
+      type: "button",
+      "aria-label": `Choose sound ${idx + 1}`,
+      onClick: () => choose(idx)
+    });
+    chooseBtn.appendChild(el("span", "sound-num-badge", { text: String(idx + 1) }));
+    chooseBtn.appendChild(el("span", "sound-choose-text", { text: `Choose Sound ${idx + 1}` }));
+    const fb = el("span", "sound-fallback-cue");
+    fb.hidden = true;
+    chooseBtn.appendChild(fb);
+    chooseBtn.appendChild(el("span", "sound-key-hint", { text: `[${idx + 1}]` }));
+
+    row.appendChild(listenBtn);
+    row.appendChild(chooseBtn);
+    cardEls.push(row);
+    listenBtns.push(listenBtn);
+    chooseBtns.push(chooseBtn);
+    fallbackSlots.push(fb);
+    listEl.appendChild(row);
+  });
+
+  stage.appendChild(listEl);
+  stage.appendChild(feedbackSlot);
+  container.appendChild(stage);
+
+  // Auto-play 1 -> 2 -> 3 on mount
+  playSequence();
+
+  return {
+    handleKey(e) {
+      if (e.code === "Space" || e.key === "r" || e.key === "R") {
+        e.preventDefault();
+        if (resolved && missedOnce && e.code === "Space") {
+          onGrade("again");
+        } else {
+          playSequence();
+        }
+        return true;
+      }
+      if (!resolved && /^[1-3]$/.test(e.key)) {
+        const idx = Number(e.key) - 1;
+        if (options[idx]) {
+          e.preventDefault();
+          choose(idx);
+          return true;
+        }
+      }
+      if (resolved && missedOnce && e.key === "Enter") {
+        e.preventDefault();
+        onGrade("again");
+        return true;
+      }
+      return false;
+    },
+    cleanup() {
+      destroyed = true;
+      seqId += 1;
+      audio.stop();
+    }
+  };
+}
+
+/**
+ * Mode 2c: Sound Check (Binary Yes / No Audio Verification)
+ * Shows one Greek glyph, plays one sound (50% match, 50% lookalike), asks Yes / No.
+ */
+export function renderSoundCheckDrill(container, { card, letter, allLetters, cards, settings, audio, portName, onGrade }) {
+  container.innerHTML = "";
+  let resolved = false;
+  let missedOnce = false;
+  let destroyed = false;
+
+  const isMatch = Math.random() < 0.5;
+  const distractor = selectDistractors(letter, allLetters, cards, 1)[0];
+  const playedLetter = isMatch || !distractor ? letter : distractor;
+  const actualIsMatch = playedLetter.id === letter.id;
+
+  const stage = el("section", "drill-card drill-sound-check");
+
+  const meta = el("div", "drill-meta");
+  meta.appendChild(el("span", "badge badge-mode", { text: "Sound Check" }));
+  meta.appendChild(el("span", "badge badge-form", { text: getFormLabel(card.form) }));
+  meta.appendChild(el("span", "badge badge-port", { text: portName }));
+  stage.appendChild(meta);
+
+  stage.appendChild(el("p", "drill-prompt", { text: "Does this letter make this sound?" }));
+
+  const glyphWrap = el("div", `glyph-display ${card.form === "paired" ? "glyph-paired" : "glyph-single"}`);
+  glyphWrap.appendChild(el("span", "greek-glyph", { text: getGlyphForForm(letter, card.form) }));
+  stage.appendChild(glyphWrap);
+
+  const audioBar = el("div", "dictation-audio-bar");
+  const playBtn = el("button", "btn btn-primary btn-audio-hero", {
+    type: "button",
+    text: "🔊 Replay Sound  [Space]"
+  });
+  audioBar.appendChild(playBtn);
+  stage.appendChild(audioBar);
+
+  const fallbackSlot = el("div", "dictation-cue-slot");
+  stage.appendChild(fallbackSlot);
+
+  const tryPlay = async () => {
+    if (destroyed) return;
+    playBtn.classList.add("is-playing-btn");
+    const res = await audio.playLetterUntilEnded(playedLetter);
+    if (destroyed) return;
+    playBtn.classList.remove("is-playing-btn");
+    if (!res.ok && (res.reason === "missing" || res.reason === "unsupported")) {
+      fallbackSlot.innerHTML = "";
+      fallbackSlot.appendChild(buildMissingAudioBadge(playedLetter));
+      fallbackSlot.appendChild(buildCueBlock(playedLetter, false, { showNote: false }));
+    }
+  };
+  playBtn.addEventListener("click", tryPlay);
+
+  const actions = el("div", "grade-row sound-check-actions");
+  const noBtn = el("button", "btn grade-btn grade-again", {
+    type: "button",
+    onClick: () => answer(false)
+  });
+  noBtn.appendChild(el("span", "grade-label", { text: "No" }));
+  noBtn.appendChild(el("span", "grade-sub", { text: "Different sound  [1]" }));
+
+  const yesBtn = el("button", "btn grade-btn grade-good", {
+    type: "button",
+    onClick: () => answer(true)
+  });
+  yesBtn.appendChild(el("span", "grade-label", { text: "Yes" }));
+  yesBtn.appendChild(el("span", "grade-sub", { text: "Matches  [2]" }));
+
+  actions.appendChild(noBtn);
+  actions.appendChild(yesBtn);
+  stage.appendChild(actions);
+
+  const feedbackSlot = el("div", "drill-feedback-slot");
+  stage.appendChild(feedbackSlot);
+  container.appendChild(stage);
+
+  const answer = (userSaidYes) => {
+    if (resolved || destroyed) return;
+    resolved = true;
+    noBtn.disabled = true;
+    yesBtn.disabled = true;
+    audio.stop();
+
+    const correct = userSaidYes === actualIsMatch;
+    if (correct) {
+      (userSaidYes ? yesBtn : noBtn).classList.add("tile-correct");
+      feedbackSlot.innerHTML = "";
+      const msg = el("div", "feedback-banner feedback-good");
+      if (actualIsMatch) {
+        msg.appendChild(el("strong", "", { text: `Yes — ${letter.phoneme}` }));
+        if (settings.showLetterNames) msg.appendChild(el("span", "", { text: ` · ${letter.name}` }));
+      } else {
+        msg.appendChild(el("strong", "", {
+          text: `Right! That played ${playedLetter.phoneme}; ${getGlyphForForm(letter, card.form)} is ${letter.phoneme}.`
+        }));
+      }
+      feedbackSlot.appendChild(msg);
+      setTimeout(() => {
+        if (!destroyed) onGrade("good");
+      }, 820);
+    } else {
+      missedOnce = true;
+      (userSaidYes ? yesBtn : noBtn).classList.add("tile-wrong");
+      audio.playLetter(letter);
+      feedbackSlot.innerHTML = "";
+      const banner = el("div", "feedback-banner feedback-miss");
+      banner.appendChild(el("div", "", {
+        html: actualIsMatch
+          ? `That <strong>did</strong> match — <strong>${getGlyphForForm(letter, card.form)}</strong> is ${letter.phoneme} (${letter.cue}).`
+          : `That played <strong>${playedLetter.phoneme}</strong>, not <strong>${getGlyphForForm(letter, card.form)}</strong> (${letter.phoneme} ${letter.cue}).`
+      }));
+      const contBtn = el("button", "btn btn-terracotta", {
+        type: "button",
+        text: "Continue (Re-queue)  [Enter]",
+        onClick: () => onGrade("again")
+      });
+      feedbackSlot.appendChild(banner);
+      feedbackSlot.appendChild(contBtn);
+    }
+  };
+
+  // Auto-play on mount
+  tryPlay();
+
+  return {
+    handleKey(e) {
+      if (e.code === "Space" || e.key === "r" || e.key === "R") {
+        e.preventDefault();
+        if (resolved && missedOnce && e.code === "Space") {
+          onGrade("again");
+        } else {
+          tryPlay();
+        }
+        return true;
+      }
+      if (!resolved && e.key === "1") { e.preventDefault(); answer(false); return true; }
+      if (!resolved && e.key === "2") { e.preventDefault(); answer(true); return true; }
+      if (resolved && missedOnce && e.key === "Enter") {
+        e.preventDefault();
+        onGrade("again");
+        return true;
+      }
+      return false;
+    },
+    cleanup() {
+      destroyed = true;
+      audio.stop();
     }
   };
 }

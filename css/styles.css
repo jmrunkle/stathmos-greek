@@ -1129,7 +1129,142 @@ kbd {
 }
 .grade-good:hover { background: #23533D; }
 
-/* Dictation & Case Match Tiles */
+/* Dictation, Sound Match, Sound Check, & Case Match Tiles */
+
+.sound-match-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  max-width: 480px;
+  margin: 18px auto 8px;
+}
+
+.sound-match-card {
+  display: flex;
+  align-items: stretch;
+  border-radius: var(--radius-md);
+  border: 2px solid var(--border-strong);
+  background: var(--bg-parchment);
+  overflow: hidden;
+  transition: border-color 0.16s ease, box-shadow 0.16s ease, background-color 0.16s ease, transform 0.12s ease;
+}
+
+.sound-match-card.is-playing {
+  border-color: var(--terracotta);
+  background: var(--terracotta-soft);
+  box-shadow: 0 0 0 4px rgba(200, 90, 50, 0.2);
+  transform: scale(1.015);
+}
+
+.sound-match-card.tile-correct,
+.sound-match-card.tile-reveal-correct {
+  border-color: var(--olive);
+  background: var(--olive-soft);
+}
+
+.sound-match-card.tile-wrong {
+  border-color: var(--terracotta);
+  background: var(--terracotta-soft);
+}
+
+.sound-listen-btn {
+  min-width: 104px;
+  min-height: 58px;
+  border: none;
+  border-right: 1px solid var(--border-strong);
+  border-radius: 0;
+  background: rgba(255, 253, 248, 0.8);
+  color: var(--navy);
+  font-size: 0.86rem;
+  font-weight: 600;
+  padding: 8px 12px;
+  gap: 6px;
+}
+
+.sound-listen-btn:hover:not(:disabled) {
+  background: var(--sea-light);
+}
+
+.sound-choose-btn {
+  flex: 1;
+  min-height: 58px;
+  padding: 10px 14px;
+  border: none;
+  background: transparent;
+  color: var(--navy);
+  font-family: var(--font-sans);
+  font-size: 0.96rem;
+  font-weight: 600;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  cursor: pointer;
+  text-align: left;
+}
+
+.sound-choose-btn:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.65);
+}
+
+.sound-choose-btn:disabled {
+  cursor: default;
+}
+
+.sound-num-badge {
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: var(--navy);
+  color: #fff;
+  font-size: 0.82rem;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.sound-choose-text {
+  flex: 1;
+}
+
+.sound-fallback-cue {
+  font-size: 0.82rem;
+  color: var(--terracotta-dark);
+  font-weight: 600;
+}
+
+.sound-key-hint {
+  font-size: 0.76rem;
+  color: var(--ink-muted);
+  font-weight: 600;
+}
+
+.btn-pulse-attn {
+  background: var(--terracotta);
+  border-color: var(--terracotta);
+  box-shadow: 0 0 0 4px rgba(200, 90, 50, 0.25);
+}
+
+.is-playing-btn {
+  box-shadow: 0 0 0 4px rgba(20, 54, 93, 0.22);
+}
+
+.sound-check-actions {
+  max-width: 420px;
+}
+
+.sound-check-actions .tile-correct {
+  background: var(--olive);
+  color: #fff;
+  border-color: var(--olive);
+}
+
+.sound-check-actions .tile-wrong {
+  background: var(--terracotta);
+  color: #fff;
+  border-color: var(--terracotta);
+}
 
 .dictation-audio-bar {
   display: flex;
