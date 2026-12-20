@@ -6,7 +6,7 @@ Built with vanilla HTML, CSS, and ES6+ JavaScript, with **zero build step** and 
 
 ## Features
 
-- **The Aegean Voyage (6 Ports):** Progress sequentially across **Athens**, **Corinth**, **Ephesus**, **Alexandria**, **Delphi**, and **Patmos** (8 Greek vowel diphthongs). Per-item harbor beacon lanterns light up as each letter or diphthong reaches `Mastered`.
+- **The Aegean Voyage (6 Ports):** Progress sequentially across **Athens**, **Corinth**, **Ephesus**, **Alexandria**, **Delphi**, and **Patmos** (8 Greek vowel diphthongs). Per-item harbor beacon lanterns light up as each letter or diphthong reaches `Mastered`. The daily new-card setting is a **recommendation / session batch size only**—you can always keep learning new letters and unlocking ports at your own pace.
 - **Sound-First Pedagogy:** Drills prioritize the phoneme (`/k/`, `/g/`, `/a/`) and audio over letter names (*Show Letter Names* toggle is off by default in Settings).
 - **Paired-to-Split SRS Lifecycle:** Letters start paired (`Δ δ`, or `Σ σ ς` for Sigma). When a paired card reaches an interval of **3+ days**, it automatically splits into independent Majuscule, Minuscule (and Final for Sigma) cards initialized at 1 day. Split cards reach **Mastered** at **14+ days**.
 - **4 Exercise Modes:**

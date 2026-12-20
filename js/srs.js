@@ -387,31 +387,43 @@ export function buildDailyQueue(cards, letters, settings = DEFAULT_SETTINGS, sta
   const maxNew = Math.max(1, Math.min(maxNewCap, Number(settings.newCardsPerDay) || DEFAULT_SETTINGS.newCardsPerDay));
   const newRemaining = Math.max(0, maxNew - introducedToday);
 
-  const newCards = active
+  const allNewCards = active
     .filter((card) => card.state === "new")
     .sort((a, b) => {
       const la = lettersById[a.letterId];
       const lb = lettersById[b.letterId];
       if (la.port !== lb.port) return la.port - lb.port;
       return letterOrder[a.letterId] - letterOrder[b.letterId];
-    })
-    .slice(0, newRemaining);
+    });
 
+  const bypassCap = Boolean(options.ignoreDailyNewCap || options.portId != null);
+  const newLimit = bypassCap
+    ? (options.portId != null ? allNewCards.length : maxNew)
+    : newRemaining;
+
+  const newCards = allNewCards.slice(0, newLimit);
   let queue = [...dueCards, ...newCards];
   let isPracticeExtra = false;
+  let isBeyondDailyGoal = newRemaining === 0 && newCards.length > 0;
 
   if (queue.length === 0 && options.practiceExtra) {
-    const practiced = active
-      .filter((card) => card.state !== "new")
-      .sort((a, b) => {
-        if (b.missCount !== a.missCount) return b.missCount - a.missCount;
-        if (a.intervalDays !== b.intervalDays) return a.intervalDays - b.intervalDays;
-        return letterOrder[a.letterId] - letterOrder[b.letterId];
-      })
-      .slice(0, 10);
-    if (practiced.length > 0) {
-      queue = practiced;
-      isPracticeExtra = true;
+    if (options.practiceMode !== "review-only" && allNewCards.length > 0) {
+      const batchLimit = options.portId != null ? allNewCards.length : maxNew;
+      queue = allNewCards.slice(0, batchLimit);
+      isBeyondDailyGoal = true;
+    } else {
+      const practiced = active
+        .filter((card) => card.state !== "new")
+        .sort((a, b) => {
+          if (b.missCount !== a.missCount) return b.missCount - a.missCount;
+          if (a.intervalDays !== b.intervalDays) return a.intervalDays - b.intervalDays;
+          return letterOrder[a.letterId] - letterOrder[b.letterId];
+        })
+        .slice(0, 10);
+      if (practiced.length > 0) {
+        queue = practiced;
+        isPracticeExtra = true;
+      }
     }
   }
 
@@ -419,7 +431,9 @@ export function buildDailyQueue(cards, letters, settings = DEFAULT_SETTINGS, sta
     queue,
     dueCount: dueCards.length,
     newCount: newCards.length,
-    isPracticeExtra
+    availableNewCount: allNewCards.length,
+    isPracticeExtra,
+    isBeyondDailyGoal
   };
 }
 

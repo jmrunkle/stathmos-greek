@@ -246,7 +246,13 @@ function navigate(view) {
   render();
 }
 
-function startStudySession({ portId = null, mode = state.selectedDrillMode, practiceExtra = true } = {}) {
+function startStudySession({
+  portId = null,
+  mode = state.selectedDrillMode,
+  practiceExtra = true,
+  ignoreDailyNewCap = false,
+  practiceMode = "auto"
+} = {}) {
   const todayStr = getTodayISO();
   const built = buildDailyQueue(
     state.profile.cards,
@@ -254,7 +260,7 @@ function startStudySession({ portId = null, mode = state.selectedDrillMode, prac
     state.profile.settings,
     state.profile.stats,
     todayStr,
-    { portId, practiceExtra }
+    { portId, practiceExtra, ignoreDailyNewCap, practiceMode }
   );
 
   state.selectedDrillMode = mode;
@@ -269,7 +275,8 @@ function startStudySession({ portId = null, mode = state.selectedDrillMode, prac
     promotedLetters: [],
     masteredLetters: [],
     unlockedPortsDuringSession: [],
-    isPracticeExtra: built.isPracticeExtra
+    isPracticeExtra: built.isPracticeExtra,
+    isBeyondDailyGoal: built.isBeyondDailyGoal
   };
 
   navigate("study");
@@ -899,6 +906,10 @@ function renderMapView() {
   );
   const summary = getMasterySummary(state.profile.cards, state.letters);
 
+  const dailyGoalMetWithMore = daily.queue.length === 0 && daily.availableNewCount > 0;
+  const maxBatch = Math.max(1, Number(state.profile.settings.newCardsPerDay) || 4);
+  const nextBatchSize = Math.min(maxBatch, daily.availableNewCount);
+
   // Daily Voyage Summary Card
   const hero = el("section", "card voyage-summary");
   const left = el("div");
@@ -906,13 +917,15 @@ function renderMapView() {
   left.appendChild(el("h1", "summary-heading", {
     text: daily.queue.length > 0
       ? "Ready for today's crossing?"
-      : "Today's watch is complete"
+      : dailyGoalMetWithMore
+        ? "Daily goal reached — keep going?"
+        : "Today's watch is complete"
   }));
 
   const statsRow = el("div", "summary-stats");
   const statItems = [
     [String(daily.dueCount), "Due Reviews"],
-    [String(daily.newCount), "New Today"],
+    [String(daily.queue.length > 0 ? daily.newCount : daily.availableNewCount), daily.queue.length > 0 ? "Recommended New" : "More Ready"],
     [`${state.profile.stats.streakDays || 0}d`, "Streak"],
     [`${summary.mastered}/${summary.total}`, "Mastered"]
   ];
@@ -933,17 +946,39 @@ function renderMapView() {
   hero.appendChild(left);
 
   const right = el("div", "summary-cta");
-  const ctaLabel = daily.queue.length > 0
-    ? `Start Daily Voyage (${daily.queue.length})`
-    : "Practice Extra Review";
-  right.appendChild(el("button", "btn btn-voyage-cta", {
-    type: "button",
-    text: ctaLabel,
-    onClick: () => startStudySession({ portId: null, mode: "auto", practiceExtra: true })
-  }));
-  right.appendChild(el("span", "summary-cta-note", {
-    text: `${unlockedPorts.length} of ${PORTS.length} ports unlocked`
-  }));
+  if (daily.queue.length > 0) {
+    right.appendChild(el("button", "btn btn-voyage-cta", {
+      type: "button",
+      text: `Start Daily Voyage (${daily.queue.length})`,
+      onClick: () => startStudySession({ portId: null, mode: "auto", practiceExtra: true })
+    }));
+    right.appendChild(el("span", "summary-cta-note", {
+      text: `${unlockedPorts.length} of ${PORTS.length} ports unlocked · Goal: ${maxBatch} new/day`
+    }));
+  } else if (dailyGoalMetWithMore) {
+    right.appendChild(el("button", "btn btn-voyage-cta", {
+      type: "button",
+      text: `Learn Next Cards (${nextBatchSize})`,
+      onClick: () => startStudySession({ portId: null, mode: "auto", ignoreDailyNewCap: true })
+    }));
+    right.appendChild(el("span", "summary-cta-note", {
+      text: `Recommended ${maxBatch}/day goal met · ${daily.availableNewCount} new ready`
+    }));
+    right.appendChild(el("button", "btn btn-secondary btn-sm", {
+      type: "button",
+      text: "Review Learned Cards",
+      onClick: () => startStudySession({ portId: null, mode: "auto", practiceExtra: true, practiceMode: "review-only" })
+    }));
+  } else {
+    right.appendChild(el("button", "btn btn-voyage-cta", {
+      type: "button",
+      text: "Practice Extra Review",
+      onClick: () => startStudySession({ portId: null, mode: "auto", practiceExtra: true, practiceMode: "review-only" })
+    }));
+    right.appendChild(el("span", "summary-cta-note", {
+      text: `${unlockedPorts.length} of ${PORTS.length} ports unlocked`
+    }));
+  }
   hero.appendChild(right);
   mainEl.appendChild(hero);
 
@@ -1025,7 +1060,7 @@ function renderMapView() {
       modeBtns.appendChild(el("button", btnCls, {
         type: "button",
         text: m.id === "auto" ? `Drill ${port.name}` : m.shortLabel,
-        onClick: () => startStudySession({ portId: port.id, mode: m.id, practiceExtra: true })
+        onClick: () => startStudySession({ portId: port.id, mode: m.id, practiceExtra: true, ignoreDailyNewCap: true })
       }));
     }
     actions.appendChild(modeBtns);
@@ -1144,8 +1179,38 @@ function renderStudyView() {
       done.appendChild(stats);
     }
 
+    const nextAvailable = buildDailyQueue(
+      state.profile.cards,
+      state.letters,
+      state.profile.settings,
+      state.profile.stats,
+      getTodayISO(),
+      { ignoreDailyNewCap: true }
+    );
+    const newlyUnlockedName = sess.unlockedPortsDuringSession.length > 0
+      ? sess.unlockedPortsDuringSession[sess.unlockedPortsDuringSession.length - 1]
+      : null;
+    const newlyUnlockedPort = newlyUnlockedName
+      ? PORTS.find((p) => p.name === newlyUnlockedName)
+      : null;
+    const maxBatch = Math.max(1, Number(state.profile.settings.newCardsPerDay) || 4);
+
     const btns = el("div", "welcome-actions");
     btns.style.justifyContent = "center";
+    if (newlyUnlockedPort) {
+      btns.appendChild(el("button", "btn btn-terracotta", {
+        type: "button",
+        text: `Continue to ${newlyUnlockedPort.name}`,
+        onClick: () => startStudySession({ portId: newlyUnlockedPort.id, mode: sess.mode, ignoreDailyNewCap: true })
+      }));
+    } else if (nextAvailable.availableNewCount > 0) {
+      const nextCount = Math.min(maxBatch, nextAvailable.availableNewCount);
+      btns.appendChild(el("button", "btn btn-terracotta", {
+        type: "button",
+        text: `Continue: Next ${nextCount} New`,
+        onClick: () => startStudySession({ portId: null, mode: sess.mode, ignoreDailyNewCap: true })
+      }));
+    }
     btns.appendChild(el("button", "btn btn-primary", {
       type: "button",
       text: "Back to Harbor Map",
@@ -1156,8 +1221,8 @@ function renderStudyView() {
     }));
     btns.appendChild(el("button", "btn btn-secondary", {
       type: "button",
-      text: "Practice Extra Cards",
-      onClick: () => startStudySession({ portId: sess.portId, mode: sess.mode, practiceExtra: true })
+      text: "Review Learned Cards",
+      onClick: () => startStudySession({ portId: sess.portId, mode: sess.mode, practiceExtra: true, practiceMode: "review-only" })
     }));
     done.appendChild(btns);
     mainEl.appendChild(done);
@@ -1283,11 +1348,11 @@ function renderSettingsView() {
   rowUnlock.appendChild(unlockSwitch);
   studyCard.appendChild(rowUnlock);
 
-  // Input: New Cards Per Day
+  // Input: Recommended New Cards / Day
   const rowNew = el("div", "setting-row");
   const newInfo = el("div");
-  newInfo.appendChild(el("div", "setting-label", { text: "New Cards Per Day" }));
-  newInfo.appendChild(el("div", "setting-help", { text: "Maximum new Paired letters introduced each day (default 4)." }));
+  newInfo.appendChild(el("div", "setting-label", { text: "Recommended New Cards / Day" }));
+  newInfo.appendChild(el("div", "setting-help", { text: "Daily goal & session batch size (default 4). Recommendation only—you can always keep learning past your goal." }));
   const newInput = el("input", "num-input", {
     type: "number",
     id: "setting-new-per-day",
@@ -1295,14 +1360,14 @@ function renderSettingsView() {
     min: "1",
     max: String(state.letters.length),
     value: String(state.profile.settings.newCardsPerDay),
-    "aria-label": "New Cards Per Day"
+    "aria-label": "Recommended New Cards Per Day"
   });
   newInput.addEventListener("change", () => {
     const val = Math.max(1, Math.min(state.letters.length, Math.round(Number(newInput.value) || 4)));
     newInput.value = String(val);
     state.profile.settings.newCardsPerDay = val;
     persist();
-    showToast(`Daily new card limit set to ${val}.`);
+    showToast(`Recommended daily goal set to ${val} new cards.`);
   });
   rowNew.appendChild(newInfo);
   rowNew.appendChild(newInput);
