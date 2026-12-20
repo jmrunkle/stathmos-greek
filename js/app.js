@@ -522,8 +522,9 @@ function buildHarborSVG(unlockedPorts) {
     const dx = b.x - a.x;
     const dy = b.y - a.y;
     const dist = Math.hypot(dx, dy) || 1;
-    // Gentle maritime curve perpendicular to segment
-    const bend = Math.min(46, dist * 0.16);
+    // Gentle maritime curve perpendicular to segment (extra west arc for Ephesus -> Alexandria)
+    const isEphesusToAlex = PORTS[i].id === 3 && PORTS[i + 1].id === 4;
+    const bend = isEphesusToAlex ? 92 : Math.min(46, dist * 0.16);
     const nx = -dy / dist;
     const ny = dx / dist;
     const cx = Number((mx + nx * bend).toFixed(1));
