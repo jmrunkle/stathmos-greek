@@ -68,8 +68,8 @@ export const SEA_LABELS = [
   },
   {
     "text": "AEGEAN SEA",
-    "x": 409.6,
-    "y": 206.7,
+    "x": 363.2,
+    "y": 256.7,
     "cls": "sea-label"
   },
   {

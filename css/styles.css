@@ -635,7 +635,11 @@ kbd {
   font-size: 11px;
   letter-spacing: 0.2em;
   fill: #4E728A;
-  opacity: 0.56;
+  opacity: 0.72;
+  paint-order: stroke;
+  stroke: #D9E7EF;
+  stroke-width: 4px;
+  stroke-linejoin: round;
   pointer-events: none;
 }
 
@@ -645,7 +649,11 @@ kbd {
   font-size: 13px;
   letter-spacing: 0.26em;
   fill: #4E728A;
-  opacity: 0.5;
+  opacity: 0.65;
+  paint-order: stroke;
+  stroke: #D9E7EF;
+  stroke-width: 4px;
+  stroke-linejoin: round;
   pointer-events: none;
 }
 
