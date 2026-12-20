@@ -157,32 +157,109 @@ kbd {
   box-shadow: var(--shadow-sm);
 }
 
-.profile-switcher {
+.profile-menu-wrap {
+  position: relative;
+}
+
+.profile-trigger {
   display: inline-flex;
-  background: var(--bg-surface);
-  border: 1px solid var(--border);
+  align-items: center;
+  gap: 8px;
+  min-height: 38px;
+  padding: 6px 14px;
   border-radius: 999px;
-  padding: 3px;
+  border: 1px solid var(--border-strong);
+  background: var(--bg-surface);
+  color: var(--navy);
+  font-family: var(--font-sans);
+  font-size: 0.86rem;
+  font-weight: 600;
+  cursor: pointer;
+  box-shadow: var(--shadow-sm);
+  transition: background-color 0.16s ease, border-color 0.16s ease;
+}
+
+.profile-trigger:hover {
+  background: var(--bg-sand);
+  border-color: var(--navy-soft);
+}
+
+.profile-trigger-name {
+  max-width: 140px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.profile-trigger-caret {
+  font-size: 0.72rem;
+  color: var(--terracotta);
+}
+
+.profile-dropdown {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  min-width: 200px;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-md);
+  padding: 6px;
+  box-shadow: var(--shadow-lg);
+  z-index: 60;
+  display: flex;
+  flex-direction: column;
   gap: 2px;
 }
 
-.profile-pill {
-  min-height: 34px;
-  padding: 4px 12px;
+.profile-dropdown-item {
+  width: 100%;
+  min-height: 38px;
+  padding: 7px 11px;
   border: none;
-  border-radius: 999px;
+  border-radius: var(--radius-sm);
   background: transparent;
-  color: var(--ink-muted);
+  color: var(--ink);
   font-family: var(--font-sans);
-  font-size: 0.82rem;
-  font-weight: 600;
+  font-size: 0.88rem;
+  font-weight: 500;
+  text-align: left;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
   cursor: pointer;
-  transition: background-color 0.18s ease, color 0.18s ease;
 }
 
-.profile-pill.active {
-  background: var(--terracotta);
-  color: #fff;
+.profile-dropdown-item:hover {
+  background: var(--bg-sand);
+}
+
+.profile-dropdown-item.active {
+  background: var(--terracotta-soft);
+  color: var(--terracotta-dark);
+  font-weight: 600;
+}
+
+.profile-check {
+  font-size: 0.82rem;
+  color: var(--terracotta-dark);
+}
+
+.profile-dropdown-sep {
+  height: 1px;
+  background: var(--border);
+  margin: 4px 6px;
+}
+
+.profile-dropdown-add {
+  color: var(--navy);
+  font-weight: 600;
+}
+
+.profile-dropdown-manage {
+  color: var(--ink-muted);
+  font-size: 0.82rem;
 }
 
 /* ---------- Layout & Cards ---------- */
@@ -1293,6 +1370,81 @@ kbd {
   margin-top: 10px;
 }
 
+.profile-manage-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 14px 0 16px;
+}
+
+.profile-manage-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 14px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border);
+  background: var(--bg-parchment);
+}
+
+.profile-manage-row.is-active {
+  border-color: var(--navy-soft);
+  background: var(--sea-light);
+}
+
+.profile-manage-name {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 600;
+  color: var(--navy);
+}
+
+.profile-manage-key {
+  font-size: 0.74rem;
+  color: var(--ink-muted);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+
+.profile-manage-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.add-profile-form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+}
+
+.text-input {
+  flex: 1;
+  min-width: 200px;
+  min-height: 42px;
+  padding: 8px 12px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-strong);
+  background: var(--bg-parchment);
+  color: var(--ink);
+  font-family: var(--font-sans);
+  font-size: 0.94rem;
+}
+
+.text-input:focus {
+  outline: 2px solid var(--navy-soft);
+  outline-offset: 1px;
+}
+
+.modal-text-input {
+  width: 100%;
+  margin-top: 10px;
+}
+
 /* ---------- Empty / Complete States ---------- */
 
 .empty-state-card {
@@ -1490,6 +1642,10 @@ kbd {
 
   .settings-grid {
     grid-template-columns: 1fr 1fr;
+  }
+
+  .settings-span-2 {
+    grid-column: 1 / -1;
   }
 
   .drill-card {

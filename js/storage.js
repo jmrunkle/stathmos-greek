@@ -1,19 +1,26 @@
 /**
- * Stathmos — Multi-user profile persistence, localStorage isolation, and JSON import/export.
+ * Stathmos — Multi-user configurable profile registry, localStorage isolation,
+ * and JSON import/export.
  */
 
 import { DEFAULT_SETTINGS, createCard, createInitialCards } from "./srs.js";
 
-export const PROFILES = [
+export const DEFAULT_PROFILES = [
   { id: "jason", name: "Jason" },
   { id: "serene", name: "Serene" }
 ];
 
+// Kept for backwards compatibility with any code importing PROFILES directly.
+export const PROFILES = DEFAULT_PROFILES;
+
 export const STORAGE_PREFIX = "stathmos_v1_";
+export const PROFILES_REGISTRY_KEY = `${STORAGE_PREFIX}profiles`;
 export const ACTIVE_PROFILE_KEY = `${STORAGE_PREFIX}active_profile`;
 export const WELCOME_DISMISSED_KEY = `${STORAGE_PREFIX}welcomed`;
 export const SCHEMA_VERSION = 1;
+export const MAX_PROFILE_NAME_LEN = 32;
 
+const RESERVED_IDS = new Set(["active_profile", "welcomed", "profiles"]);
 const VALID_FORMS = new Set(["paired", "upper", "lower", "final"]);
 const VALID_STATES = new Set(["new", "learning", "split", "mastered"]);
 
@@ -21,8 +28,178 @@ export function getProfileStorageKey(profileId) {
   return `${STORAGE_PREFIX}${profileId}`;
 }
 
-export function getProfileMeta(profileId) {
-  return PROFILES.find((p) => p.id === profileId) || PROFILES[0];
+function getStorage(storageOverride) {
+  if (storageOverride) return storageOverride;
+  try {
+    if (typeof window !== "undefined" && window.localStorage) {
+      return window.localStorage;
+    }
+  } catch {
+    return null;
+  }
+  return null;
+}
+
+function cleanDisplayName(raw) {
+  if (typeof raw !== "string") return "";
+  return raw.replace(/\s+/g, " ").trim().slice(0, MAX_PROFILE_NAME_LEN);
+}
+
+function makeSlug(name, existingIds) {
+  const base = name
+    .toLowerCase()
+    .normalize("NFKD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 24) || "learner";
+
+  let candidate = RESERVED_IDS.has(base) ? `${base}-1` : base;
+  let counter = 2;
+  while (existingIds.has(candidate) || RESERVED_IDS.has(candidate)) {
+    candidate = `${base}-${counter}`;
+    counter += 1;
+  }
+  return candidate;
+}
+
+function saveProfilesRegistry(list, storageOverride) {
+  const store = getStorage(storageOverride);
+  if (!store) return false;
+  try {
+    store.setItem(PROFILES_REGISTRY_KEY, JSON.stringify(list));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export function listProfiles(storageOverride) {
+  const store = getStorage(storageOverride);
+  if (!store) return DEFAULT_PROFILES.map((p) => ({ ...p }));
+
+  try {
+    const raw = store.getItem(PROFILES_REGISTRY_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed)) {
+        const seen = new Set();
+        const cleaned = [];
+        for (const item of parsed) {
+          if (!item || typeof item !== "object") continue;
+          const id = typeof item.id === "string" ? item.id.trim() : "";
+          const name = cleanDisplayName(item.name);
+          if (!id || !name || RESERVED_IDS.has(id) || seen.has(id)) continue;
+          seen.add(id);
+          cleaned.push({ id, name });
+        }
+        if (cleaned.length > 0) {
+          return cleaned;
+        }
+      }
+    }
+  } catch {
+    // fall through to default registry
+  }
+
+  const defaults = DEFAULT_PROFILES.map((p) => ({ ...p }));
+  saveProfilesRegistry(defaults, store);
+  return defaults;
+}
+
+export function getProfileMeta(profileId, storageOverride) {
+  const list = listProfiles(storageOverride);
+  return list.find((p) => p.id === profileId) || list[0];
+}
+
+export function addProfile(displayName, letters, storageOverride) {
+  const name = cleanDisplayName(displayName);
+  if (!name) {
+    return { ok: false, error: "Please enter a learner name." };
+  }
+
+  const list = listProfiles(storageOverride);
+  const existingIds = new Set(list.map((p) => p.id));
+  const id = makeSlug(name, existingIds);
+  const profileMeta = { id, name };
+
+  const nextList = [...list, profileMeta];
+  saveProfilesRegistry(nextList, storageOverride);
+
+  const profile = createDefaultProfile(id, letters, storageOverride);
+  profile.displayName = name;
+  saveProfile(profile, storageOverride);
+
+  return { ok: true, profileMeta, profile, profiles: nextList };
+}
+
+export function renameProfile(profileId, newName, letters, storageOverride) {
+  const name = cleanDisplayName(newName);
+  if (!name) {
+    return { ok: false, error: "Please enter a learner name." };
+  }
+
+  const list = listProfiles(storageOverride);
+  const idx = list.findIndex((p) => p.id === profileId);
+  if (idx === -1) {
+    return { ok: false, error: "Profile not found." };
+  }
+
+  const updatedMeta = { id: profileId, name };
+  const nextList = list.map((p, i) => (i === idx ? updatedMeta : p));
+  saveProfilesRegistry(nextList, storageOverride);
+
+  const store = getStorage(storageOverride);
+  if (store) {
+    try {
+      const existingRaw = store.getItem(getProfileStorageKey(profileId));
+      if (existingRaw) {
+        const parsed = JSON.parse(existingRaw);
+        parsed.displayName = name;
+        store.setItem(getProfileStorageKey(profileId), JSON.stringify(parsed));
+      } else if (letters) {
+        const created = createDefaultProfile(profileId, letters, storageOverride);
+        created.displayName = name;
+        saveProfile(created, storageOverride);
+      }
+    } catch {
+      // registry update already saved
+    }
+  }
+
+  return { ok: true, profileMeta: updatedMeta, profiles: nextList };
+}
+
+export function deleteProfile(profileId, storageOverride) {
+  const list = listProfiles(storageOverride);
+  if (list.length <= 1) {
+    return { ok: false, error: "At least one learner profile is required." };
+  }
+
+  const exists = list.some((p) => p.id === profileId);
+  if (!exists) {
+    return { ok: false, error: "Profile not found." };
+  }
+
+  const nextList = list.filter((p) => p.id !== profileId);
+  saveProfilesRegistry(nextList, storageOverride);
+
+  const store = getStorage(storageOverride);
+  if (store) {
+    try {
+      store.removeItem(getProfileStorageKey(profileId));
+    } catch {
+      // ignore storage errors
+    }
+  }
+
+  const currentActive = loadActiveProfileId(storageOverride);
+  const nextActiveId = currentActive === profileId || !nextList.some((p) => p.id === currentActive)
+    ? nextList[0].id
+    : currentActive;
+  saveActiveProfileId(nextActiveId, storageOverride);
+
+  return { ok: true, nextActiveId, profiles: nextList };
 }
 
 export function createDefaultStats() {
@@ -35,8 +212,8 @@ export function createDefaultStats() {
   };
 }
 
-export function createDefaultProfile(profileId, letters) {
-  const meta = getProfileMeta(profileId);
+export function createDefaultProfile(profileId, letters, storageOverride) {
+  const meta = getProfileMeta(profileId, storageOverride);
   return {
     version: SCHEMA_VERSION,
     profileId: meta.id,
@@ -99,8 +276,8 @@ function normalizeStats(rawStats) {
   };
 }
 
-function normalizeProfile(raw, profileId, letters) {
-  const meta = getProfileMeta(profileId);
+function normalizeProfile(raw, profileId, letters, storageOverride) {
+  const meta = getProfileMeta(profileId, storageOverride);
   const lettersById = Object.fromEntries(letters.map((l) => [l.id, l]));
   const baseCards = createInitialCards(letters);
 
@@ -123,37 +300,27 @@ function normalizeProfile(raw, profileId, letters) {
   };
 }
 
-function getStorage(storageOverride) {
-  if (storageOverride) return storageOverride;
-  try {
-    if (typeof window !== "undefined" && window.localStorage) {
-      return window.localStorage;
-    }
-  } catch {
-    return null;
-  }
-  return null;
-}
-
 export function loadActiveProfileId(storageOverride) {
+  const list = listProfiles(storageOverride);
   const store = getStorage(storageOverride);
-  if (!store) return PROFILES[0].id;
+  if (!store) return list[0].id;
   try {
     const saved = store.getItem(ACTIVE_PROFILE_KEY);
-    if (PROFILES.some((p) => p.id === saved)) {
+    if (list.some((p) => p.id === saved)) {
       return saved;
     }
   } catch {
     // ignore storage errors
   }
-  return PROFILES[0].id;
+  return list[0].id;
 }
 
 export function saveActiveProfileId(profileId, storageOverride) {
   const store = getStorage(storageOverride);
   if (!store) return;
   try {
-    store.setItem(ACTIVE_PROFILE_KEY, getProfileMeta(profileId).id);
+    const meta = getProfileMeta(profileId, storageOverride);
+    store.setItem(ACTIVE_PROFILE_KEY, meta.id);
   } catch {
     // ignore storage errors
   }
@@ -180,18 +347,19 @@ export function markWelcomeSeen(storageOverride) {
 }
 
 export function loadProfile(profileId, letters, storageOverride) {
+  const meta = getProfileMeta(profileId, storageOverride);
   const store = getStorage(storageOverride);
-  const key = getProfileStorageKey(getProfileMeta(profileId).id);
-  if (!store) return createDefaultProfile(profileId, letters);
+  const key = getProfileStorageKey(meta.id);
+  if (!store) return createDefaultProfile(meta.id, letters, storageOverride);
   try {
     const raw = store.getItem(key);
     if (!raw) {
-      return createDefaultProfile(profileId, letters);
+      return createDefaultProfile(meta.id, letters, storageOverride);
     }
     const parsed = JSON.parse(raw);
-    return normalizeProfile(parsed, profileId, letters);
+    return normalizeProfile(parsed, meta.id, letters, storageOverride);
   } catch {
-    return createDefaultProfile(profileId, letters);
+    return createDefaultProfile(meta.id, letters, storageOverride);
   }
 }
 
@@ -215,7 +383,7 @@ export function saveProfile(profile, storageOverride) {
 }
 
 export function resetProfile(profileId, letters, storageOverride) {
-  const fresh = createDefaultProfile(profileId, letters);
+  const fresh = createDefaultProfile(profileId, letters, storageOverride);
   saveProfile(fresh, storageOverride);
   return fresh;
 }
@@ -271,7 +439,7 @@ export function importProfileJSON(jsonText, targetProfileId, letters, storageOve
     return { ok: false, error: "Backup file is missing card progress data." };
   }
 
-  const normalized = normalizeProfile(parsed, targetProfileId, letters);
+  const normalized = normalizeProfile(parsed, targetProfileId, letters, storageOverride);
   saveProfile(normalized, storageOverride);
   return { ok: true, profile: normalized };
 }

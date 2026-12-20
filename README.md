@@ -14,7 +14,7 @@ Built with vanilla HTML, CSS, and ES6+ JavaScript, with **zero build step** and 
   2. **Dictation Tile** (`Phoneme → Letter`) with lookalike-weighted distractors.
   3. **Case Match** (`Majuscule ↔ Minuscule`) pure visual wiring.
   4. **Blending Board** (unlocks at Port 2) with 56 progressive 2- and 3-tile syllables (including Port 6 consonant + diphthong blends).
-- **Multi-User Profiles:** Switch between **Jason** and **Serene** in one click. All data lives locally in `localStorage` (`stathmos_v1_jason`, `stathmos_v1_serene`), with JSON export/import backup in Settings.
+- **Configurable Multi-User Profiles:** Pre-seeded with **Jason** and **Serene**, and anyone (kids, family, friends) can add, rename, switch, or delete learner profiles from the header dropdown or **Settings → Learner Profiles**. Each profile stores isolated progress locally in `localStorage` (`stathmos_v1_<slug>`), with JSON export/import backup in Settings.
 
 ## Running Locally
 

@@ -16,13 +16,16 @@ import {
   reviewCard
 } from "./srs.js";
 import {
-  PROFILES,
+  addProfile,
+  deleteProfile,
   downloadProfileJSON,
   hasSeenWelcome,
   importProfileJSON,
+  listProfiles,
   loadActiveProfileId,
   loadProfile,
   markWelcomeSeen,
+  renameProfile,
   resetProfile,
   saveActiveProfileId,
   saveProfile
@@ -43,8 +46,10 @@ const state = {
   letters: [],
   lettersById: {},
   blends: [],
+  profiles: [],
   activeProfileId: "jason",
   profile: null,
+  profileMenuOpen: false,
   currentView: "map", // map | study | blending | settings
   selectedPortId: 1,
   selectedDrillMode: "auto",
@@ -56,6 +61,7 @@ const state = {
 const mainEl = document.getElementById("app-main");
 const toastEl = document.getElementById("toast-region");
 const modalRoot = document.getElementById("modal-root");
+const profileMenuWrap = document.getElementById("profile-menu-wrap");
 
 const audio = createAudioManager({
   onFallback(letter, reason) {
@@ -104,16 +110,79 @@ function persist() {
   saveProfile(state.profile);
 }
 
+function renderProfileMenu() {
+  if (!profileMenuWrap) return;
+  profileMenuWrap.innerHTML = "";
+
+  const activeName = state.profile ? state.profile.displayName : "Learner";
+  const trigger = el("button", "profile-trigger", {
+    type: "button",
+    "aria-haspopup": "menu",
+    "aria-expanded": state.profileMenuOpen ? "true" : "false",
+    "aria-label": `Current learner: ${activeName}. Click to switch or add learners.`,
+    onClick: (e) => {
+      e.stopPropagation();
+      state.profileMenuOpen = !state.profileMenuOpen;
+      renderProfileMenu();
+    }
+  });
+  trigger.appendChild(el("span", "profile-trigger-name", { text: activeName }));
+  trigger.appendChild(el("span", "profile-trigger-caret", { "aria-hidden": "true", text: "▾" }));
+  profileMenuWrap.appendChild(trigger);
+
+  if (state.profileMenuOpen) {
+    const menu = el("div", "profile-dropdown", { role: "menu" });
+    for (const p of state.profiles) {
+      const isCurrent = p.id === state.activeProfileId;
+      const item = el("button", `profile-dropdown-item ${isCurrent ? "active" : ""}`, {
+        type: "button",
+        role: "menuitemradio",
+        "aria-checked": isCurrent ? "true" : "false",
+        onClick: () => {
+          state.profileMenuOpen = false;
+          switchProfile(p.id);
+        }
+      });
+      item.appendChild(el("span", "", { text: p.name }));
+      if (isCurrent) {
+        item.appendChild(el("span", "profile-check", { "aria-hidden": "true", text: "✓" }));
+      }
+      menu.appendChild(item);
+    }
+
+    menu.appendChild(el("div", "profile-dropdown-sep", { role: "separator" }));
+    menu.appendChild(el("button", "profile-dropdown-item profile-dropdown-add", {
+      type: "button",
+      role: "menuitem",
+      text: "+ Add Learner…",
+      onClick: () => {
+        state.profileMenuOpen = false;
+        renderProfileMenu();
+        openAddProfileModal();
+      }
+    }));
+    menu.appendChild(el("button", "profile-dropdown-item profile-dropdown-manage", {
+      type: "button",
+      role: "menuitem",
+      text: "Manage Profiles",
+      onClick: () => {
+        state.profileMenuOpen = false;
+        navigate("settings");
+      }
+    }));
+    profileMenuWrap.appendChild(menu);
+  }
+}
+
 function syncHeaderUI() {
   document.querySelectorAll(".nav-tab").forEach((btn) => {
     btn.classList.toggle("active", btn.dataset.view === state.currentView);
   });
-  document.querySelectorAll(".profile-pill").forEach((btn) => {
-    btn.classList.toggle("active", btn.dataset.profile === state.activeProfileId);
-  });
+  renderProfileMenu();
 }
 
 function switchProfile(profileId) {
+  state.profileMenuOpen = false;
   if (profileId === state.activeProfileId && state.profile) {
     state.showWelcome = false;
     markWelcomeSeen();
@@ -470,13 +539,18 @@ function renderMapView() {
     copy.appendChild(el("p", "", { text: "Choose your learner profile—progress saves separately on this device." }));
     strip.appendChild(copy);
     const actions = el("div", "welcome-actions");
-    for (const p of PROFILES) {
+    for (const p of state.profiles) {
       actions.appendChild(el("button", `btn ${p.id === state.activeProfileId ? "btn-terracotta" : "btn-secondary"}`, {
         type: "button",
         text: `Sail as ${p.name}`,
         onClick: () => switchProfile(p.id)
       }));
     }
+    actions.appendChild(el("button", "btn btn-ghost", {
+      type: "button",
+      text: "+ New Learner",
+      onClick: openAddProfileModal
+    }));
     strip.appendChild(actions);
     mainEl.appendChild(strip);
   }
@@ -960,6 +1034,83 @@ function renderSettingsView() {
   toolsCard.appendChild(resetRow);
 
   grid.appendChild(toolsCard);
+
+  // Learner Profiles Management Card
+  const profilesCard = el("section", "card settings-section settings-span-2");
+  profilesCard.appendChild(el("h2", "", { text: "Learner Profiles" }));
+  profilesCard.appendChild(el("p", "setting-help", {
+    text: "Add profiles for family members or friends—each learner keeps their own progress, streak, and settings on this device."
+  }));
+
+  const profileListEl = el("div", "profile-manage-list");
+  const canDelete = state.profiles.length > 1;
+  for (const p of state.profiles) {
+    const isActive = p.id === state.activeProfileId;
+    const row = el("div", `profile-manage-row ${isActive ? "is-active" : ""}`);
+
+    const info = el("div", "profile-manage-info");
+    const nameLine = el("div", "profile-manage-name");
+    nameLine.appendChild(el("span", "", { text: p.name }));
+    if (isActive) {
+      nameLine.appendChild(el("span", "badge badge-port", { text: "Active" }));
+    }
+    info.appendChild(nameLine);
+    info.appendChild(el("div", "profile-manage-key", { text: `stathmos_v1_${p.id}` }));
+    row.appendChild(info);
+
+    const rowBtns = el("div", "profile-manage-actions");
+    if (!isActive) {
+      rowBtns.appendChild(el("button", "btn btn-primary btn-sm", {
+        type: "button",
+        text: "Switch",
+        onClick: () => switchProfile(p.id)
+      }));
+    }
+    rowBtns.appendChild(el("button", "btn btn-secondary btn-sm", {
+      type: "button",
+      text: "Rename",
+      onClick: () => openRenameProfileModal(p)
+    }));
+    rowBtns.appendChild(el("button", "btn btn-danger btn-sm", {
+      type: "button",
+      text: "Delete",
+      disabled: !canDelete,
+      title: canDelete ? `Delete ${p.name}` : "At least one profile is required",
+      onClick: () => openDeleteProfileModal(p)
+    }));
+    row.appendChild(rowBtns);
+    profileListEl.appendChild(row);
+  }
+  profilesCard.appendChild(profileListEl);
+
+  const addForm = el("form", "add-profile-form");
+  const addInput = el("input", "text-input", {
+    type: "text",
+    maxlength: "32",
+    placeholder: "New learner name (e.g., Sam, Hannah)…",
+    "aria-label": "New learner name"
+  });
+  const addBtn = el("button", "btn btn-terracotta btn-sm", {
+    type: "submit",
+    text: "+ Add Learner"
+  });
+  addForm.appendChild(addInput);
+  addForm.appendChild(addBtn);
+  addForm.addEventListener("submit", (e) => {
+    e.preventDefault();
+    const res = addProfile(addInput.value, state.letters);
+    if (!res.ok) {
+      showToast(res.error, "warning");
+      return;
+    }
+    state.profiles = res.profiles;
+    addInput.value = "";
+    switchProfile(res.profileMeta.id);
+    showToast(`Created profile for ${res.profileMeta.name}!`, "success");
+  });
+  profilesCard.appendChild(addForm);
+
+  grid.appendChild(profilesCard);
   mainEl.appendChild(grid);
 }
 
@@ -1052,6 +1203,139 @@ function openAudioModal() {
   modalRoot.appendChild(dialog);
 }
 
+function openAddProfileModal() {
+  modalRoot.innerHTML = "";
+  modalRoot.hidden = false;
+
+  const dialog = el("div", "modal-dialog modal-dialog-sm", { role: "dialog", "aria-modal": "true", "aria-label": "Add Learner Profile" });
+  const header = el("div", "modal-header");
+  header.appendChild(el("h3", "", { text: "Add Learner Profile" }));
+  dialog.appendChild(header);
+
+  const form = el("form");
+  const body = el("div", "modal-body");
+  body.appendChild(el("p", "muted-text", {
+    text: "Create a separate voyage for a child, spouse, or friend. Progress is saved locally under its own key."
+  }));
+  const input = el("input", "text-input modal-text-input", {
+    type: "text",
+    maxlength: "32",
+    placeholder: "Learner name",
+    "aria-label": "Learner name"
+  });
+  body.appendChild(input);
+  form.appendChild(body);
+
+  const footer = el("div", "modal-footer");
+  footer.appendChild(el("button", "btn btn-secondary btn-sm", { type: "button", text: "Cancel", onClick: closeModal }));
+  footer.appendChild(el("button", "btn btn-terracotta btn-sm", { type: "submit", text: "Create & Switch" }));
+  form.appendChild(footer);
+
+  form.addEventListener("submit", (e) => {
+    e.preventDefault();
+    const res = addProfile(input.value, state.letters);
+    if (!res.ok) {
+      showToast(res.error, "warning");
+      input.focus();
+      return;
+    }
+    state.profiles = res.profiles;
+    closeModal();
+    switchProfile(res.profileMeta.id);
+    showToast(`Welcome aboard, ${res.profileMeta.name}!`, "success");
+  });
+
+  dialog.appendChild(form);
+  modalRoot.appendChild(dialog);
+  setTimeout(() => input.focus(), 20);
+}
+
+function openRenameProfileModal(profileMeta) {
+  modalRoot.innerHTML = "";
+  modalRoot.hidden = false;
+
+  const dialog = el("div", "modal-dialog modal-dialog-sm", { role: "dialog", "aria-modal": "true", "aria-label": "Rename Learner Profile" });
+  const header = el("div", "modal-header");
+  header.appendChild(el("h3", "", { text: `Rename ${profileMeta.name}` }));
+  dialog.appendChild(header);
+
+  const form = el("form");
+  const body = el("div", "modal-body");
+  const input = el("input", "text-input modal-text-input", {
+    type: "text",
+    maxlength: "32",
+    value: profileMeta.name,
+    "aria-label": "New learner name"
+  });
+  body.appendChild(input);
+  form.appendChild(body);
+
+  const footer = el("div", "modal-footer");
+  footer.appendChild(el("button", "btn btn-secondary btn-sm", { type: "button", text: "Cancel", onClick: closeModal }));
+  footer.appendChild(el("button", "btn btn-primary btn-sm", { type: "submit", text: "Save Name" }));
+  form.appendChild(footer);
+
+  form.addEventListener("submit", (e) => {
+    e.preventDefault();
+    const res = renameProfile(profileMeta.id, input.value, state.letters);
+    if (!res.ok) {
+      showToast(res.error, "warning");
+      input.focus();
+      return;
+    }
+    state.profiles = res.profiles;
+    if (state.profile && state.profile.profileId === profileMeta.id) {
+      state.profile.displayName = res.profileMeta.name;
+    }
+    closeModal();
+    showToast(`Renamed profile to ${res.profileMeta.name}.`, "success");
+    render();
+  });
+
+  dialog.appendChild(form);
+  modalRoot.appendChild(dialog);
+  setTimeout(() => { input.focus(); input.select(); }, 20);
+}
+
+function openDeleteProfileModal(profileMeta) {
+  modalRoot.innerHTML = "";
+  modalRoot.hidden = false;
+
+  const dialog = el("div", "modal-dialog modal-dialog-sm", { role: "dialog", "aria-modal": "true", "aria-label": "Delete Learner Profile" });
+  const header = el("div", "modal-header");
+  header.appendChild(el("h3", "", { text: `Delete ${profileMeta.name}?` }));
+  dialog.appendChild(header);
+
+  const body = el("div", "modal-body");
+  body.appendChild(el("p", "", {
+    text: `This will permanently remove ${profileMeta.name}'s profile and all saved progress from this device. Export a JSON backup first if you want to keep it.`
+  }));
+  dialog.appendChild(body);
+
+  const footer = el("div", "modal-footer");
+  footer.appendChild(el("button", "btn btn-secondary btn-sm", { type: "button", text: "Cancel", onClick: closeModal }));
+  footer.appendChild(el("button", "btn btn-danger btn-sm", {
+    type: "button",
+    text: "Delete Profile",
+    onClick: () => {
+      const res = deleteProfile(profileMeta.id);
+      closeModal();
+      if (!res.ok) {
+        showToast(res.error, "warning");
+        return;
+      }
+      state.profiles = res.profiles;
+      state.activeProfileId = res.nextActiveId;
+      state.profile = loadProfile(res.nextActiveId, state.letters);
+      state.session = null;
+      showToast(`Deleted ${profileMeta.name}'s profile.`);
+      render();
+    }
+  }));
+  dialog.appendChild(footer);
+  modalRoot.appendChild(dialog);
+}
+
 function openResetModal() {
   modalRoot.innerHTML = "";
   modalRoot.hidden = false;
@@ -1123,6 +1407,7 @@ async function init() {
     return;
   }
 
+  state.profiles = listProfiles();
   state.activeProfileId = loadActiveProfileId();
   state.profile = loadProfile(state.activeProfileId, state.letters);
   state.showWelcome = !hasSeenWelcome();
@@ -1141,8 +1426,11 @@ async function init() {
     btn.addEventListener("click", () => navigate(btn.dataset.view));
   });
 
-  document.querySelectorAll(".profile-pill").forEach((btn) => {
-    btn.addEventListener("click", () => switchProfile(btn.dataset.profile));
+  document.addEventListener("click", (e) => {
+    if (state.profileMenuOpen && profileMenuWrap && !profileMenuWrap.contains(e.target)) {
+      state.profileMenuOpen = false;
+      renderProfileMenu();
+    }
   });
 
   modalRoot.addEventListener("click", (e) => {
@@ -1152,6 +1440,11 @@ async function init() {
   document.addEventListener("keydown", (e) => {
     if (!modalRoot.hidden) {
       if (e.key === "Escape") closeModal();
+      return;
+    }
+    if (state.profileMenuOpen && e.key === "Escape") {
+      state.profileMenuOpen = false;
+      renderProfileMenu();
       return;
     }
     const tag = document.activeElement ? document.activeElement.tagName : "";
