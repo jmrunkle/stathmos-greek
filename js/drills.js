@@ -569,7 +569,11 @@ export function renderBlendingBoard(container, { blends, unlockedPorts, lettersB
 
   const filterBar = el("div", "blend-filters");
   const lengthGroup = el("div", "pill-group");
-  const portSelect = el("select", "select-input", { "aria-label": "Filter by port" });
+  const portSelect = el("select", "select-input", {
+    id: "blend-port-filter",
+    name: "blendPortFilter",
+    "aria-label": "Filter by port"
+  });
   portSelect.appendChild(el("option", "", { value: "all", text: "All Unlocked Ports" }));
   for (const p of unlockedPorts) {
     portSelect.appendChild(el("option", "", { value: String(p), text: `Port ${p} only` }));
@@ -679,6 +683,8 @@ export function renderBlendingBoard(container, { blends, unlockedPorts, lettersB
     sliderRow.appendChild(el("span", "slider-end", { text: "Apart" }));
     const slider = el("input", "blend-slider", {
       type: "range",
+      id: "blend-slider",
+      name: "blendSlider",
       min: "0",
       max: "100",
       value: String(blendValue),

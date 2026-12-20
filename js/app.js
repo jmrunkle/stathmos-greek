@@ -1167,6 +1167,8 @@ function renderSettingsView() {
   const namesSwitch = el("label", "switch");
   const namesInput = el("input", "", {
     type: "checkbox",
+    id: "setting-show-names",
+    name: "showLetterNames",
     checked: state.profile.settings.showLetterNames,
     "aria-label": "Show Letter Names"
   });
@@ -1189,6 +1191,8 @@ function renderSettingsView() {
   const unlockSwitch = el("label", "switch");
   const unlockInput = el("input", "", {
     type: "checkbox",
+    id: "setting-unlock-all",
+    name: "unlockAllPorts",
     checked: state.profile.settings.unlockAllPorts,
     "aria-label": "Unlock All Ports"
   });
@@ -1210,6 +1214,8 @@ function renderSettingsView() {
   newInfo.appendChild(el("div", "setting-help", { text: "Maximum new Paired letters introduced each day (default 4)." }));
   const newInput = el("input", "num-input", {
     type: "number",
+    id: "setting-new-per-day",
+    name: "newCardsPerDay",
     min: "1",
     max: String(state.letters.length),
     value: String(state.profile.settings.newCardsPerDay),
@@ -1252,6 +1258,8 @@ function renderSettingsView() {
 
   const fileInput = el("input", "", {
     type: "file",
+    id: "import-progress-file",
+    name: "importProgressFile",
     accept: ".json,application/json",
     hidden: true
   });
@@ -1354,6 +1362,8 @@ function renderSettingsView() {
   const addForm = el("form", "add-profile-form");
   const addInput = el("input", "text-input", {
     type: "text",
+    id: "add-learner-input",
+    name: "newLearnerName",
     maxlength: "32",
     placeholder: "New learner name (e.g., Sam, Hannah)…",
     "aria-label": "New learner name"
@@ -1487,6 +1497,8 @@ function openAddProfileModal() {
   }));
   const input = el("input", "text-input modal-text-input", {
     type: "text",
+    id: "modal-add-learner-input",
+    name: "learnerName",
     maxlength: "32",
     placeholder: "Learner name",
     "aria-label": "Learner name"
@@ -1531,6 +1543,8 @@ function openRenameProfileModal(profileMeta) {
   const body = el("div", "modal-body");
   const input = el("input", "text-input modal-text-input", {
     type: "text",
+    id: "modal-rename-learner-input",
+    name: "renameLearnerName",
     maxlength: "32",
     value: profileMeta.name,
     "aria-label": "New learner name"
