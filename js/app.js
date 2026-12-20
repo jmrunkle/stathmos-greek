@@ -19,7 +19,7 @@ import {
   addProfile,
   deleteProfile,
   downloadProfileJSON,
-  hasSeenWelcome,
+  importAsNewProfileJSON,
   importProfileJSON,
   listProfiles,
   loadActiveProfileId,
@@ -55,13 +55,12 @@ const state = {
   lettersById: {},
   blends: [],
   profiles: [],
-  activeProfileId: "jason",
+  activeProfileId: null,
   profile: null,
   profileMenuOpen: false,
   currentView: "map", // map | study | blending | settings
   selectedPortId: 1,
   selectedDrillMode: "auto",
-  showWelcome: false,
   session: null,
   activeKeyHandler: null
 };
@@ -122,7 +121,26 @@ function renderProfileMenu() {
   if (!profileMenuWrap) return;
   profileMenuWrap.innerHTML = "";
 
-  const activeName = state.profile ? state.profile.displayName : "Learner";
+  if (!state.profile) {
+    const addTrigger = el("button", "profile-trigger", {
+      type: "button",
+      "aria-label": "Create your learner profile",
+      onClick: () => {
+        const input = document.getElementById("onboarding-name-input");
+        if (input) {
+          input.focus();
+          input.select();
+        } else {
+          openAddProfileModal();
+        }
+      }
+    });
+    addTrigger.appendChild(el("span", "profile-trigger-name", { text: "+ Add Learner" }));
+    profileMenuWrap.appendChild(addTrigger);
+    return;
+  }
+
+  const activeName = state.profile.displayName;
   const trigger = el("button", "profile-trigger", {
     type: "button",
     "aria-haspopup": "menu",
@@ -183,8 +201,10 @@ function renderProfileMenu() {
 }
 
 function syncHeaderUI() {
+  const hasProfile = Boolean(state.profile);
   document.querySelectorAll(".nav-tab").forEach((btn) => {
-    btn.classList.toggle("active", btn.dataset.view === state.currentView);
+    btn.disabled = !hasProfile;
+    btn.classList.toggle("active", hasProfile && btn.dataset.view === state.currentView);
   });
   renderProfileMenu();
 }
@@ -192,7 +212,6 @@ function syncHeaderUI() {
 function switchProfile(profileId) {
   state.profileMenuOpen = false;
   if (profileId === state.activeProfileId && state.profile) {
-    state.showWelcome = false;
     markWelcomeSeen();
     render();
     return;
@@ -202,7 +221,6 @@ function switchProfile(profileId) {
   saveActiveProfileId(profileId);
   state.profile = loadProfile(profileId, state.letters);
   state.session = null;
-  state.showWelcome = false;
   markWelcomeSeen();
 
   const unlocked = getUnlockedPorts(state.profile.cards, state.letters, state.profile.settings);
@@ -215,6 +233,10 @@ function switchProfile(profileId) {
 }
 
 function navigate(view) {
+  if (!state.profile) {
+    showToast("Create a learner profile first to begin.");
+    return;
+  }
   audio.stop();
   state.activeKeyHandler = null;
   state.currentView = view;
@@ -786,6 +808,84 @@ function buildHarborSVG(unlockedPorts) {
 
 /* ---------- Views ---------- */
 
+function renderOnboardingView() {
+  mainEl.innerHTML = "";
+  state.activeKeyHandler = null;
+
+  const card = el("section", "card onboarding-card");
+  card.appendChild(el("div", "onboarding-greek greek-serif", { text: "ΣΤΑΘΜΟΣ" }));
+  card.appendChild(el("h1", "onboarding-title", { text: "Welcome aboard Stathmos" }));
+  card.appendChild(el("p", "onboarding-copy", {
+    text: "Master the Classical and Biblical Greek alphabet and diphthongs across six Aegean ports. Enter your name to start your private voyage—progress saves locally on this device, and you can add more learners anytime."
+  }));
+
+  const form = el("form", "onboarding-form");
+  const input = el("input", "text-input onboarding-input", {
+    type: "text",
+    id: "onboarding-name-input",
+    name: "learnerName",
+    maxlength: "32",
+    placeholder: "Enter your name…",
+    "aria-label": "Your learner name"
+  });
+  const submitBtn = el("button", "btn btn-terracotta onboarding-submit", {
+    type: "submit",
+    text: "Begin Voyage"
+  });
+  form.appendChild(input);
+  form.appendChild(submitBtn);
+
+  form.addEventListener("submit", (e) => {
+    e.preventDefault();
+    const res = addProfile(input.value, state.letters);
+    if (!res.ok) {
+      showToast(res.error, "warning");
+      input.focus();
+      return;
+    }
+    state.profiles = res.profiles;
+    state.currentView = "map";
+    switchProfile(res.profileMeta.id);
+    showToast(`Welcome aboard, ${res.profileMeta.name}!`, "success");
+  });
+  card.appendChild(form);
+
+  const altRow = el("div", "onboarding-alt");
+  altRow.appendChild(el("span", "muted-text", { text: "Already have a Stathmos backup?" }));
+  const fileInput = el("input", "", {
+    type: "file",
+    id: "onboarding-import-file",
+    name: "onboardingImportFile",
+    accept: ".json,application/json",
+    hidden: true
+  });
+  fileInput.addEventListener("change", async () => {
+    const file = fileInput.files && fileInput.files[0];
+    if (!file) return;
+    const text = await file.text();
+    const res = importAsNewProfileJSON(text, state.letters);
+    fileInput.value = "";
+    if (!res.ok) {
+      showToast(res.error, "warning");
+      return;
+    }
+    state.profiles = res.profiles;
+    state.currentView = "map";
+    switchProfile(res.profileMeta.id);
+    showToast(`Restored ${res.profileMeta.name}'s voyage!`, "success");
+  });
+  altRow.appendChild(fileInput);
+  altRow.appendChild(el("button", "btn btn-ghost btn-sm", {
+    type: "button",
+    text: "Import Backup (JSON)",
+    onClick: () => fileInput.click()
+  }));
+  card.appendChild(altRow);
+
+  mainEl.appendChild(card);
+  setTimeout(() => input.focus(), 20);
+}
+
 function renderMapView() {
   mainEl.innerHTML = "";
   const todayStr = getTodayISO();
@@ -798,30 +898,6 @@ function renderMapView() {
     todayStr
   );
   const summary = getMasterySummary(state.profile.cards, state.letters);
-
-  // Welcome selector strip on first visit
-  if (state.showWelcome) {
-    const strip = el("section", "welcome-strip");
-    const copy = el("div", "welcome-copy");
-    copy.appendChild(el("h2", "", { text: "Welcome aboard Stathmos" }));
-    copy.appendChild(el("p", "", { text: "Choose your learner profile—progress saves separately on this device." }));
-    strip.appendChild(copy);
-    const actions = el("div", "welcome-actions");
-    for (const p of state.profiles) {
-      actions.appendChild(el("button", `btn ${p.id === state.activeProfileId ? "btn-terracotta" : "btn-secondary"}`, {
-        type: "button",
-        text: `Sail as ${p.name}`,
-        onClick: () => switchProfile(p.id)
-      }));
-    }
-    actions.appendChild(el("button", "btn btn-ghost", {
-      type: "button",
-      text: "+ New Learner",
-      onClick: openAddProfileModal
-    }));
-    strip.appendChild(actions);
-    mainEl.appendChild(strip);
-  }
 
   // Daily Voyage Summary Card
   const hero = el("section", "card voyage-summary");
@@ -1655,6 +1731,10 @@ function openResetModal() {
 
 function render() {
   syncHeaderUI();
+  if (!state.profile) {
+    renderOnboardingView();
+    return;
+  }
   if (state.currentView === "study") {
     renderStudyView();
   } else if (state.currentView === "blending") {
@@ -1690,9 +1770,13 @@ async function init() {
   }
 
   state.profiles = listProfiles();
-  state.activeProfileId = loadActiveProfileId();
-  state.profile = loadProfile(state.activeProfileId, state.letters);
-  state.showWelcome = !hasSeenWelcome();
+  if (state.profiles.length > 0) {
+    state.activeProfileId = loadActiveProfileId();
+    state.profile = loadProfile(state.activeProfileId, state.letters);
+  } else {
+    state.activeProfileId = null;
+    state.profile = null;
+  }
 
   const initialHash = window.location.hash.replace("#", "");
   if (["map", "study", "blending", "settings"].includes(initialHash)) {

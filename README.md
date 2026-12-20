@@ -1,6 +1,6 @@
 # Stathmos — Classical & Biblical Greek Alphabet Trainer
 
-**ΣΤΑΘΜΟΣ (Stathmos)** is a static, offline-capable web application designed to help **Jason** and **Serene** master the Classical and Koine (Biblical) Greek alphabet—majuscule, minuscule, final sigma (`ς`), and direct letter-to-phoneme decoding.
+**ΣΤΑΘΜΟΣ (Stathmos)** is a static, offline-capable web application designed to help anyone master the Classical and Koine (Biblical) Greek alphabet—majuscule, minuscule, final sigma (`ς`), vowel diphthongs, and direct letter-to-phoneme decoding.
 
 Built with vanilla HTML, CSS, and ES6+ JavaScript, with **zero build step** and ready for GitHub Pages.
 
@@ -14,7 +14,7 @@ Built with vanilla HTML, CSS, and ES6+ JavaScript, with **zero build step** and 
   2. **Dictation Tile** (`Phoneme → Letter`) with lookalike-weighted distractors.
   3. **Case Match** (`Majuscule ↔ Minuscule`) pure visual wiring.
   4. **Blending Board** (unlocks at Port 2) with 56 progressive 2- and 3-tile syllables (including Port 6 consonant + diphthong blends).
-- **Configurable Multi-User Profiles:** Pre-seeded with **Jason** and **Serene**, and anyone (kids, family, friends) can add, rename, switch, or delete learner profiles from the header dropdown or **Settings → Learner Profiles**. Each profile stores isolated progress locally in `localStorage` (`stathmos_v1_<slug>`), with JSON export/import backup in Settings.
+- **Configurable Multi-User Profiles:** Fresh browsers start with a clean onboarding prompt so each learner enters their own name (or imports a JSON backup). Family members and friends can add, rename, switch, or delete learner profiles anytime from the header dropdown or **Settings → Learner Profiles**. Each profile stores isolated progress locally in `localStorage` (`stathmos_v1_<slug>`).
 
 ## Running Locally
 

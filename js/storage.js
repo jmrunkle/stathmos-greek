@@ -5,13 +5,13 @@
 
 import { DEFAULT_SETTINGS, createCard, createInitialCards } from "./srs.js";
 
-export const DEFAULT_PROFILES = [
+const LEGACY_PROFILE_KEYS = [
   { id: "jason", name: "Jason" },
   { id: "serene", name: "Serene" }
 ];
 
-// Kept for backwards compatibility with any code importing PROFILES directly.
-export const PROFILES = DEFAULT_PROFILES;
+// Kept for backwards compatibility (empty on fresh browsers).
+export const PROFILES = [];
 
 export const STORAGE_PREFIX = "stathmos_v1_";
 export const PROFILES_REGISTRY_KEY = `${STORAGE_PREFIX}profiles`;
@@ -76,7 +76,7 @@ function saveProfilesRegistry(list, storageOverride) {
 
 export function listProfiles(storageOverride) {
   const store = getStorage(storageOverride);
-  if (!store) return DEFAULT_PROFILES.map((p) => ({ ...p }));
+  if (!store) return [];
 
   try {
     const raw = store.getItem(PROFILES_REGISTRY_KEY);
@@ -93,22 +93,33 @@ export function listProfiles(storageOverride) {
           seen.add(id);
           cleaned.push({ id, name });
         }
-        if (cleaned.length > 0) {
-          return cleaned;
-        }
+        return cleaned;
       }
     }
   } catch {
-    // fall through to default registry
+    // fall through to legacy migration check
   }
 
-  const defaults = DEFAULT_PROFILES.map((p) => ({ ...p }));
-  saveProfilesRegistry(defaults, store);
-  return defaults;
+  // Seamlessly migrate only legacy profiles that actually exist in localStorage
+  const migrated = [];
+  for (const legacy of LEGACY_PROFILE_KEYS) {
+    try {
+      if (store.getItem(getProfileStorageKey(legacy.id))) {
+        migrated.push({ id: legacy.id, name: legacy.name });
+      }
+    } catch {
+      // ignore storage errors
+    }
+  }
+  if (migrated.length > 0) {
+    saveProfilesRegistry(migrated, store);
+  }
+  return migrated;
 }
 
 export function getProfileMeta(profileId, storageOverride) {
   const list = listProfiles(storageOverride);
+  if (list.length === 0) return null;
   return list.find((p) => p.id === profileId) || list[0];
 }
 
@@ -129,6 +140,10 @@ export function addProfile(displayName, letters, storageOverride) {
   const profile = createDefaultProfile(id, letters, storageOverride);
   profile.displayName = name;
   saveProfile(profile, storageOverride);
+
+  if (list.length === 0) {
+    saveActiveProfileId(id, storageOverride);
+  }
 
   return { ok: true, profileMeta, profile, profiles: nextList };
 }
@@ -302,6 +317,7 @@ function normalizeProfile(raw, profileId, letters, storageOverride) {
 
 export function loadActiveProfileId(storageOverride) {
   const list = listProfiles(storageOverride);
+  if (list.length === 0) return null;
   const store = getStorage(storageOverride);
   if (!store) return list[0].id;
   try {
@@ -320,6 +336,7 @@ export function saveActiveProfileId(profileId, storageOverride) {
   if (!store) return;
   try {
     const meta = getProfileMeta(profileId, storageOverride);
+    if (!meta) return;
     store.setItem(ACTIVE_PROFILE_KEY, meta.id);
   } catch {
     // ignore storage errors
@@ -348,6 +365,7 @@ export function markWelcomeSeen(storageOverride) {
 
 export function loadProfile(profileId, letters, storageOverride) {
   const meta = getProfileMeta(profileId, storageOverride);
+  if (!meta) return null;
   const store = getStorage(storageOverride);
   const key = getProfileStorageKey(meta.id);
   if (!store) return createDefaultProfile(meta.id, letters, storageOverride);
@@ -442,4 +460,38 @@ export function importProfileJSON(jsonText, targetProfileId, letters, storageOve
   const normalized = normalizeProfile(parsed, targetProfileId, letters, storageOverride);
   saveProfile(normalized, storageOverride);
   return { ok: true, profile: normalized };
+}
+
+export function importAsNewProfileJSON(jsonText, letters, storageOverride) {
+  let parsed;
+  try {
+    parsed = JSON.parse(jsonText);
+  } catch {
+    return { ok: false, error: "File is not valid JSON." };
+  }
+
+  if (!parsed || typeof parsed !== "object") {
+    return { ok: false, error: "Backup file has an unexpected format." };
+  }
+  if (parsed.version !== SCHEMA_VERSION) {
+    return { ok: false, error: `Unsupported backup version: ${parsed.version ?? "unknown"}.` };
+  }
+  if (!parsed.cards || typeof parsed.cards !== "object" || Array.isArray(parsed.cards)) {
+    return { ok: false, error: "Backup file is missing card progress data." };
+  }
+
+  const desiredName = cleanDisplayName(parsed.displayName || parsed.profileId || "Learner") || "Learner";
+  const created = addProfile(desiredName, letters, storageOverride);
+  if (!created.ok) return created;
+
+  const normalized = normalizeProfile(parsed, created.profileMeta.id, letters, storageOverride);
+  saveProfile(normalized, storageOverride);
+  saveActiveProfileId(created.profileMeta.id, storageOverride);
+
+  return {
+    ok: true,
+    profileMeta: created.profileMeta,
+    profile: normalized,
+    profiles: created.profiles
+  };
 }
