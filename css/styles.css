@@ -616,6 +616,63 @@ kbd {
   max-width: 100%;
 }
 
+.map-region {
+  transition: fill 0.45s ease, opacity 0.45s ease;
+}
+
+.graticule-label {
+  font-family: var(--font-sans);
+  font-size: 9.5px;
+  font-weight: 500;
+  fill: #5C7B91;
+  opacity: 0.72;
+  pointer-events: none;
+}
+
+.sea-label {
+  font-family: var(--font-greek);
+  font-style: italic;
+  font-size: 11px;
+  letter-spacing: 0.2em;
+  fill: #4E728A;
+  opacity: 0.56;
+  pointer-events: none;
+}
+
+.sea-label-lg {
+  font-family: var(--font-greek);
+  font-style: italic;
+  font-size: 13px;
+  letter-spacing: 0.26em;
+  fill: #4E728A;
+  opacity: 0.5;
+  pointer-events: none;
+}
+
+.island-label {
+  font-family: var(--font-greek);
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.16em;
+  fill: #7A6E58;
+  opacity: 0.72;
+  pointer-events: none;
+}
+
+.port-card-pill {
+  transition: stroke 0.18s ease, fill 0.18s ease, filter 0.18s ease;
+}
+
+.port-node:hover .port-card-pill,
+.port-node:focus-visible .port-card-pill {
+  stroke: var(--terracotta);
+  filter: drop-shadow(0 3px 8px rgba(20, 54, 93, 0.14));
+}
+
+.map-pin {
+  transition: r 0.16s ease, fill 0.18s ease;
+}
+
 .port-label-group {
   pointer-events: none;
 }

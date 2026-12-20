@@ -32,6 +32,14 @@ import {
 } from "./storage.js";
 import { createAudioManager } from "./audio.js";
 import {
+  GRATICULE,
+  LAND_PATH,
+  MAP_VIEWBOX,
+  PORT_GEO,
+  SEA_LABELS,
+  projectLatLon
+} from "./map-data.js";
+import {
   DRILL_MODES,
   pickExerciseMode,
   renderBlendingBoard,
@@ -310,18 +318,44 @@ function handleCardGraded(cardId, grade) {
   renderStudyView();
 }
 
-/* ---------- Harbor Route SVG Map ---------- */
+/* ---------- Harbor Route SVG Map (True-Scale Eastern Mediterranean) ---------- */
+
+function nearestRectAnchor(cx, cy, w, h, tx, ty) {
+  const halfW = w / 2;
+  const halfH = h / 2;
+  const dx = tx - cx;
+  const dy = ty - cy;
+  if (dx === 0 && dy === 0) return { x: cx, y: cy };
+  const scaleX = dx !== 0 ? halfW / Math.abs(dx) : Infinity;
+  const scaleY = dy !== 0 ? halfH / Math.abs(dy) : Infinity;
+  const t = Math.min(scaleX, scaleY);
+  return {
+    x: Number((cx + dx * t).toFixed(1)),
+    y: Number((cy + dy * t).toFixed(1))
+  };
+}
 
 function buildHarborSVG(unlockedPorts) {
+  const { width: W, height: H } = MAP_VIEWBOX;
   const svg = svgEl("svg", {
-    viewBox: "0 0 1080 390",
+    viewBox: `0 0 ${W} ${H}`,
     class: "harbor-svg",
     role: "img",
-    "aria-label": "Aegean Voyage Harbor Map connecting Athens, Corinth, Ephesus, Alexandria, Delphi, and Patmos"
+    "aria-label": "True-scale Eastern Mediterranean map connecting Athens, Corinth, Ephesus, Alexandria, Delphi, and Patmos"
   });
 
-  // Soft Gaussian blur filter for floating label backdrop halos
+  // Layer 1: Defs (sea gradient, coastline clipPath, soft filters)
   const defs = svgEl("defs");
+
+  const seaGrad = svgEl("radialGradient", { id: "aegean-sea-grad", cx: "48%", cy: "38%", r: "70%" });
+  seaGrad.appendChild(svgEl("stop", { offset: "0%", "stop-color": "#E6F0F5" }));
+  seaGrad.appendChild(svgEl("stop", { offset: "100%", "stop-color": "#CFE0EA" }));
+  defs.appendChild(seaGrad);
+
+  const landClip = svgEl("clipPath", { id: "med-land-clip" });
+  landClip.appendChild(svgEl("path", { d: LAND_PATH }));
+  defs.appendChild(landClip);
+
   const haloFilter = svgEl("filter", {
     id: "label-halo-blur",
     x: "-30%",
@@ -329,80 +363,214 @@ function buildHarborSVG(unlockedPorts) {
     width: "160%",
     height: "160%"
   });
-  haloFilter.appendChild(svgEl("feGaussianBlur", { stdDeviation: "5" }));
+  haloFilter.appendChild(svgEl("feGaussianBlur", { stdDeviation: "4.5" }));
   defs.appendChild(haloFilter);
+
+  const regionSoft = svgEl("filter", {
+    id: "region-soft-edge",
+    x: "-20%",
+    y: "-20%",
+    width: "140%",
+    height: "140%"
+  });
+  regionSoft.appendChild(svgEl("feGaussianBlur", { stdDeviation: "8" }));
+  defs.appendChild(regionSoft);
+
   svg.appendChild(defs);
 
-  // Subtle decorative Aegean sea wave contours
-  const waves = svgEl("g", { opacity: "0.45", fill: "none", stroke: "#8FB0C6", "stroke-width": "1.5" });
-  const wavePaths = [
-    "M 28 72 Q 78 64 128 72 T 228 72",
-    "M 185 335 Q 235 327 285 335 T 385 335",
-    "M 340 58 Q 390 50 440 58 T 540 58",
-    "M 455 325 Q 505 317 555 325 T 655 325",
-    "M 705 64 Q 755 56 805 64 T 905 64",
-    "M 840 330 Q 890 322 940 330 T 1040 330"
-  ];
-  for (const d of wavePaths) {
-    waves.appendChild(svgEl("path", { d }));
+  // Layer 2: Sea background, graticule lines, compass rose, sea labels
+  svg.appendChild(svgEl("rect", { x: 0, y: 0, width: W, height: H, fill: "url(#aegean-sea-grad)" }));
+
+  const gratGroup = svgEl("g", { class: "map-graticule" });
+  for (const lat of GRATICULE.lats) {
+    gratGroup.appendChild(svgEl("line", {
+      x1: 0, y1: lat.y, x2: W, y2: lat.y,
+      stroke: "#9AB4C5", "stroke-width": "0.8", "stroke-dasharray": "4 6", opacity: "0.55"
+    }));
+    const t = svgEl("text", { x: 10, y: lat.y - 5, class: "graticule-label" });
+    t.textContent = lat.label;
+    gratGroup.appendChild(t);
   }
-  svg.appendChild(waves);
+  for (const lon of GRATICULE.lons) {
+    gratGroup.appendChild(svgEl("line", {
+      x1: lon.x, y1: 0, x2: lon.x, y2: H,
+      stroke: "#9AB4C5", "stroke-width": "0.8", "stroke-dasharray": "4 6", opacity: "0.55"
+    }));
+    const t = svgEl("text", { x: lon.x + 5, y: H - 10, class: "graticule-label" });
+    t.textContent = lon.label;
+    gratGroup.appendChild(t);
+  }
+  svg.appendChild(gratGroup);
 
-  // Stylized Mediterranean landmass silhouettes (subtle parchment tones)
-  const lands = svgEl("g", { fill: "#EDE6D6", stroke: "#D5CCB8", "stroke-width": "1.5" });
-  lands.appendChild(svgEl("path", {
-    d: "M 0 0 L 210 0 Q 190 48 152 80 Q 112 114 90 156 Q 66 205 28 242 L 0 252 Z"
-  }));
-  lands.appendChild(svgEl("path", {
-    d: "M 595 0 L 1080 0 L 1080 94 Q 985 102 925 90 Q 845 72 785 38 Q 705 18 595 0 Z"
-  }));
-  lands.appendChild(svgEl("path", {
-    d: "M 520 390 Q 570 336 660 328 Q 750 322 815 390 Z"
-  }));
-  lands.appendChild(svgEl("path", {
-    d: "M 220 278 Q 268 258 318 272 Q 338 302 292 322 Q 232 318 220 278 Z"
-  }));
-  svg.appendChild(lands);
-
-  // Tiny compass rose in bottom-left sea
-  const compass = svgEl("g", { transform: "translate(74, 336)", opacity: "0.58" });
-  compass.appendChild(svgEl("circle", { cx: 0, cy: 0, r: 22, fill: "none", stroke: "#14365D", "stroke-width": "1" }));
-  compass.appendChild(svgEl("path", { d: "M 0 -26 L 4 -4 L 26 0 L 4 4 L 0 26 L -4 4 L -26 0 L -4 -4 Z", fill: "#14365D" }));
-  const nLabel = svgEl("text", { x: 0, y: -30, "text-anchor": "middle", fill: "#14365D", "font-size": "9", "font-weight": "700" });
+  // Subtle compass rose in lower-left open Mediterranean
+  const compass = svgEl("g", { transform: "translate(88, 560)", opacity: "0.55" });
+  compass.appendChild(svgEl("circle", { cx: 0, cy: 0, r: 24, fill: "none", stroke: "#14365D", "stroke-width": "1" }));
+  compass.appendChild(svgEl("circle", { cx: 0, cy: 0, r: 19, fill: "none", stroke: "#14365D", "stroke-width": "0.6", "stroke-dasharray": "2 3" }));
+  compass.appendChild(svgEl("path", { d: "M 0 -29 L 4.5 -4.5 L 29 0 L 4.5 4.5 L 0 29 L -4.5 4.5 L -29 0 L -4.5 -4.5 Z", fill: "#14365D" }));
+  const nLabel = svgEl("text", { x: 0, y: -34, "text-anchor": "middle", fill: "#14365D", "font-size": "10", "font-weight": "700", "font-family": "Gentium Plus, Noto Serif, serif" });
   nLabel.textContent = "N";
   compass.appendChild(nLabel);
   svg.appendChild(compass);
 
-  // Dotted sailing route connecting all ports dynamically
-  for (let i = 0; i < PORTS.length - 1; i += 1) {
-    const a = PORTS[i];
-    const b = PORTS[i + 1];
-    const midX = (a.x + b.x) / 2;
-    const d = `M ${a.x} ${a.y} C ${midX} ${a.y}, ${midX} ${b.y}, ${b.x} ${b.y}`;
-    const nextUnlocked = unlockedPorts.includes(b.id);
-    svg.appendChild(svgEl("path", {
-      d,
-      fill: "none",
-      stroke: nextUnlocked ? "#14365D" : "#8FA3B3",
-      "stroke-width": nextUnlocked ? "3" : "2.2",
-      "stroke-dasharray": nextUnlocked ? "7 6" : "5 7",
-      "stroke-linecap": "round"
-    }));
+  // Sea labels
+  for (const lbl of SEA_LABELS.filter((s) => s.cls.startsWith("sea"))) {
+    const t = svgEl("text", {
+      x: lbl.x,
+      y: lbl.y,
+      "text-anchor": "middle",
+      class: lbl.cls
+    });
+    t.textContent = lbl.text;
+    svg.appendChild(t);
   }
 
-  // Port medallions, lock icons, beacons, & floating blurred label pills
+  // Layer 3: Real Natural Earth landmasses (muted limestone base for unexplored land)
+  svg.appendChild(svgEl("path", {
+    d: LAND_PATH,
+    fill: "#EAE3D4",
+    class: "map-land-base"
+  }));
+
+  // Layer 4: Progressive colored regions clipped strictly to real coastlines
+  const regionsLayer = svgEl("g", { "clip-path": "url(#med-land-clip)" });
+  const portStates = {};
   for (const port of PORTS) {
+    const geo = PORT_GEO[port.id];
     const isUnlocked = unlockedPorts.includes(port.id);
     const isSelected = state.selectedPortId === port.id;
     const progress = getPortProgress(state.profile.cards, state.letters, port.id);
     const allMastered = progress.masteredCount === progress.total && progress.total > 0;
-    const isBelow = (port.labelPos || (port.labelOffset.y > 0 ? "below" : "above")) === "below";
+    const pin = projectLatLon(geo.lat, geo.lon);
+
+    // Exploration ratio: 0.35 weight for paired review, 0.65 for mastery
+    const pairedRatio = progress.total > 0 ? progress.pairedReviewedCount / progress.total : 0;
+    const masteredRatio = progress.total > 0 ? progress.masteredCount / progress.total : 0;
+    const splitRatio = progress.total > 0 ? (progress.splitCount + progress.masteredCount) / progress.total : 0;
+
+    let regionFill = "#EAE3D4";
+    let regionOpacity = 0;
+    if (allMastered) {
+      regionFill = "#2D6A4F";
+      regionOpacity = 0.56;
+    } else if (isUnlocked) {
+      if (splitRatio > 0) {
+        regionFill = masteredRatio > 0.3 ? "#629460" : "#C99D44";
+        regionOpacity = 0.42 + splitRatio * 0.18;
+      } else if (pairedRatio > 0) {
+        regionFill = "#D48B54";
+        regionOpacity = 0.38 + pairedRatio * 0.18;
+      } else {
+        regionFill = "#DFAD87";
+        regionOpacity = 0.32;
+      }
+    }
+
+    portStates[port.id] = { geo, isUnlocked, isSelected, progress, allMastered, pin };
+
+    if (regionOpacity > 0) {
+      regionsLayer.appendChild(svgEl("path", {
+        d: geo.regionPath,
+        fill: regionFill,
+        opacity: regionOpacity.toFixed(2),
+        filter: "url(#region-soft-edge)",
+        class: `map-region ${isSelected ? "is-selected" : ""}`
+      }));
+    }
+    if (allMastered) {
+      // Subtle warm gold glow around mastered harbor
+      regionsLayer.appendChild(svgEl("circle", {
+        cx: pin.x,
+        cy: pin.y,
+        r: 28,
+        fill: "#D4A33A",
+        opacity: "0.35",
+        filter: "url(#region-soft-edge)",
+        class: "map-region"
+      }));
+    }
+  }
+  svg.appendChild(regionsLayer);
+
+  // Layer 5: Razor-sharp coastline ink stroke on top of region washes
+  svg.appendChild(svgEl("path", {
+    d: LAND_PATH,
+    fill: "none",
+    stroke: "#B3A58C",
+    "stroke-width": "1.15",
+    "stroke-linejoin": "round"
+  }));
+
+  // Island labels on top of land
+  for (const lbl of SEA_LABELS.filter((s) => s.cls === "island-label")) {
+    const t = svgEl("text", {
+      x: lbl.x,
+      y: lbl.y,
+      "text-anchor": "middle",
+      class: lbl.cls
+    });
+    t.textContent = lbl.text;
+    svg.appendChild(t);
+  }
+
+  // Layer 6: Curved dotted maritime sailing route between true geographic pins
+  const routeLayer = svgEl("g", { class: "map-routes", "pointer-events": "none" });
+  for (let i = 0; i < PORTS.length - 1; i += 1) {
+    const a = portStates[PORTS[i].id].pin;
+    const b = portStates[PORTS[i + 1].id].pin;
+    const mx = (a.x + b.x) / 2;
+    const my = (a.y + b.y) / 2;
+    const dx = b.x - a.x;
+    const dy = b.y - a.y;
+    const dist = Math.hypot(dx, dy) || 1;
+    // Gentle maritime curve perpendicular to segment
+    const bend = Math.min(46, dist * 0.16);
+    const nx = -dy / dist;
+    const ny = dx / dist;
+    const cx = Number((mx + nx * bend).toFixed(1));
+    const cy = Number((my + ny * bend).toFixed(1));
+
+    const nextUnlocked = unlockedPorts.includes(PORTS[i + 1].id);
+    routeLayer.appendChild(svgEl("path", {
+      d: `M ${a.x} ${a.y} Q ${cx} ${cy}, ${b.x} ${b.y}`,
+      fill: "none",
+      stroke: nextUnlocked ? "#14365D" : "#7F96A8",
+      "stroke-width": nextUnlocked ? "2.4" : "1.7",
+      "stroke-dasharray": nextUnlocked ? "6 5" : "4 6",
+      "stroke-linecap": "round",
+      opacity: nextUnlocked ? "0.9" : "0.7"
+    }));
+  }
+  svg.appendChild(routeLayer);
+
+  // Layer 7: Leader lines connecting true pins to frosted callout cards
+  const CARD_W = 164;
+  const CARD_H = 56;
+  const leaderLayer = svgEl("g", { class: "map-leaders", "pointer-events": "none" });
+  for (const port of PORTS) {
+    const { geo, pin, isUnlocked, isSelected } = portStates[port.id];
+    const anchor = nearestRectAnchor(geo.cx, geo.cy, CARD_W, CARD_H, pin.x, pin.y);
+    leaderLayer.appendChild(svgEl("line", {
+      x1: pin.x,
+      y1: pin.y,
+      x2: anchor.x,
+      y2: anchor.y,
+      stroke: isSelected ? "#C85A32" : isUnlocked ? "#14365D" : "#6D7E8C",
+      "stroke-width": isSelected ? "1.8" : "1.2",
+      "stroke-dasharray": isSelected ? "" : "2 2",
+      opacity: isSelected ? "0.95" : "0.72"
+    }));
+  }
+  svg.appendChild(leaderLayer);
+
+  // Layer 8: Interactive port nodes (pin + frosted callout card with padlock icon & lanterns)
+  for (const port of PORTS) {
+    const { geo, isUnlocked, isSelected, progress, allMastered, pin } = portStates[port.id];
 
     const g = svgEl("g", {
-      class: "port-node",
+      class: `port-node ${isSelected ? "is-selected" : ""}`,
       tabindex: "0",
       role: "button",
-      "aria-label": `${port.name} (${port.subtitle}) — ${isUnlocked ? `${progress.masteredCount} of ${progress.total} mastered` : "Locked"}`
+      "aria-label": `${port.name}, ${geo.region} (${port.subtitle}) — ${isUnlocked ? `${progress.masteredCount} of ${progress.total} mastered` : "Locked"}`
     });
 
     g.addEventListener("click", () => {
@@ -417,91 +585,151 @@ function buildHarborSVG(unlockedPorts) {
       }
     });
 
-    // Selection halo
+    // True geographic harbor pin
     if (isSelected) {
       g.appendChild(svgEl("circle", {
-        cx: port.x,
-        cy: port.y,
-        r: 33,
-        fill: "rgba(200, 90, 50, 0.14)",
+        cx: pin.x,
+        cy: pin.y,
+        r: 11,
+        fill: "rgba(200, 90, 50, 0.22)",
         stroke: "#C85A32",
-        "stroke-width": "2"
+        "stroke-width": "1.6"
       }));
     }
-
-    // Main harbor medallion
     g.appendChild(svgEl("circle", {
-      class: "port-ring",
-      cx: port.x,
-      cy: port.y,
-      r: 24,
-      fill: !isUnlocked ? "#E4DFD4" : allMastered ? "#2D6A4F" : "#FFFDF8",
-      stroke: !isUnlocked ? "#9EA8B0" : allMastered ? "#D4A33A" : isSelected ? "#C85A32" : "#14365D",
-      "stroke-width": isSelected ? "3.5" : "2.8"
+      class: "map-pin",
+      cx: pin.x,
+      cy: pin.y,
+      r: isSelected ? 6 : 5,
+      fill: !isUnlocked ? "#7C8A96" : allMastered ? "#D4A33A" : isSelected ? "#C85A32" : "#14365D",
+      stroke: allMastered ? "#2D6A4F" : "#FFFDF8",
+      "stroke-width": "1.8"
     }));
 
-    // Port numeral or crisp vector padlock icon
+    // Callout card position
+    const cardX = geo.cx - CARD_W / 2;
+    const cardY = geo.cy - CARD_H / 2;
+
+    // Soft blurred white outer halo
+    g.appendChild(svgEl("rect", {
+      x: cardX - 4,
+      y: cardY - 3,
+      width: CARD_W + 8,
+      height: CARD_H + 6,
+      rx: 16,
+      fill: "#FFFDF8",
+      opacity: "0.9",
+      filter: "url(#label-halo-blur)"
+    }));
+    // Frosted card pill
+    g.appendChild(svgEl("rect", {
+      class: "port-card-pill",
+      x: cardX,
+      y: cardY,
+      width: CARD_W,
+      height: CARD_H,
+      rx: 13,
+      fill: isSelected ? "rgba(255, 252, 245, 0.96)" : "rgba(255, 253, 248, 0.90)",
+      stroke: isSelected ? "#C85A32" : allMastered ? "#2D6A4F" : "rgba(20, 54, 93, 0.16)",
+      "stroke-width": isSelected ? "2.2" : "1.1"
+    }));
+
+    // Left medallion circle inside callout card
+    const medX = cardX + 26;
+    const medY = cardY + CARD_H / 2;
+    g.appendChild(svgEl("circle", {
+      class: "port-ring",
+      cx: medX,
+      cy: medY,
+      r: 16,
+      fill: !isUnlocked ? "#E4DFD4" : allMastered ? "#2D6A4F" : "#FFFDF8",
+      stroke: !isUnlocked ? "#9EA8B0" : allMastered ? "#D4A33A" : isSelected ? "#C85A32" : "#14365D",
+      "stroke-width": "2"
+    }));
+
     if (isUnlocked) {
-      const centerText = svgEl("text", {
-        x: port.x,
-        y: port.y + 6,
+      const num = svgEl("text", {
+        x: medX,
+        y: medY + 5,
         "text-anchor": "middle",
         "font-family": "Gentium Plus, Noto Serif, serif",
-        "font-size": "18",
+        "font-size": "15",
         "font-weight": "700",
         fill: allMastered ? "#FDF4DA" : "#14365D"
       });
-      centerText.textContent = String(port.id);
-      g.appendChild(centerText);
+      num.textContent = String(port.id);
+      g.appendChild(num);
     } else {
+      // Crisp vector padlock icon
       const lockIcon = svgEl("g", {
-        transform: `translate(${port.x}, ${port.y})`,
+        transform: `translate(${medX}, ${medY})`,
         "aria-hidden": "true"
       });
-      // Padlock shackle
       lockIcon.appendChild(svgEl("path", {
-        d: "M -5.5 -2 V -5.5 A 5.5 5.5 0 0 1 5.5 -5.5 V -2",
+        d: "M -4.2 -1.2 V -4.2 A 4.2 4.2 0 0 1 4.2 -4.2 V -1.2",
         fill: "none",
         stroke: "#556473",
-        "stroke-width": "2.4",
+        "stroke-width": "2",
         "stroke-linecap": "round"
       }));
-      // Padlock body
       lockIcon.appendChild(svgEl("rect", {
-        x: -8,
-        y: -2,
-        width: 16,
-        height: 12.5,
-        rx: 2.8,
+        x: -6.2,
+        y: -1.2,
+        width: 12.4,
+        height: 9.8,
+        rx: 2.2,
         fill: "#556473"
       }));
-      // Keyhole dot + stem
       lockIcon.appendChild(svgEl("circle", {
         cx: 0,
-        cy: 3.3,
-        r: 1.7,
+        cy: 2.8,
+        r: 1.3,
         fill: "#E4DFD4"
       }));
       lockIcon.appendChild(svgEl("rect", {
-        x: -0.9,
-        y: 4.1,
-        width: 1.8,
-        height: 3.4,
-        rx: 0.9,
+        x: -0.7,
+        y: 3.5,
+        width: 1.4,
+        height: 2.6,
+        rx: 0.7,
         fill: "#E4DFD4"
       }));
       g.appendChild(lockIcon);
     }
 
-    // Harbor Beacon / Lanterns arc (one lantern per item in this port)
-    const count = progress.letters.length;
-    const spread = Math.min(18, 118 / Math.max(1, count));
-    const startX = port.x - ((count - 1) * spread) / 2;
-    const beaconY = isBelow ? port.y - 42 : port.y + 42;
+    // Right text stack
+    const textX = cardX + 50;
+    const nameText = svgEl("text", {
+      x: textX,
+      y: cardY + 20,
+      "font-family": "Gentium Plus, Noto Serif, serif",
+      "font-size": "15",
+      "font-weight": "700",
+      fill: isUnlocked ? "#14365D" : "#4A5968"
+    });
+    nameText.textContent = port.name;
+    g.appendChild(nameText);
 
+    const subText = svgEl("text", {
+      x: textX,
+      y: cardY + 34,
+      "font-family": "Inter, sans-serif",
+      "font-size": "10",
+      "font-weight": "600",
+      fill: isUnlocked ? "#3E5063" : "#556473"
+    });
+    subText.textContent = isUnlocked
+      ? `${progress.masteredCount}/${progress.total} mastered`
+      : `Port ${port.id - 1} required`;
+    g.appendChild(subText);
+
+    // Harbor beacon lantern dots aligned cleanly along bottom of right column
+    const count = progress.letters.length;
+    const spread = Math.min(12.5, 96 / Math.max(1, count));
+    const beaconY = cardY + 46;
     progress.letters.forEach((letter, idx) => {
       const status = getLetterStatus(state.profile.cards, letter);
-      const bx = startX + idx * spread;
+      const bx = textX + 4 + idx * spread;
       let fill = "#C8C0B2";
       let stroke = "#8B8477";
       let cls = "";
@@ -519,10 +747,10 @@ function buildHarborSVG(unlockedPorts) {
       const lantern = svgEl("circle", {
         cx: bx,
         cy: beaconY,
-        r: 5.2,
+        r: 3.6,
         fill,
         stroke,
-        "stroke-width": "1.5",
+        "stroke-width": "1.1",
         class: cls
       });
       const title = svgEl("title");
@@ -531,65 +759,6 @@ function buildHarborSVG(unlockedPorts) {
       g.appendChild(lantern);
     });
 
-    // Floating blurred-edge white label backdrop for crisp legibility
-    const pillW = 124;
-    const pillH = 38;
-    const pillX = port.x - pillW / 2;
-    const pillY = isBelow ? port.y + 38 : port.y - 76;
-    const nameY = isBelow ? port.y + 54 : port.y - 60;
-    const subY = isBelow ? port.y + 69 : port.y - 45;
-
-    const labelGroup = svgEl("g", { class: "port-label-group" });
-    // Soft blurred white outer halo
-    labelGroup.appendChild(svgEl("rect", {
-      x: pillX - 5,
-      y: pillY - 3,
-      width: pillW + 10,
-      height: pillH + 6,
-      rx: 16,
-      fill: "#FFFDF8",
-      opacity: "0.92",
-      filter: "url(#label-halo-blur)"
-    }));
-    // Subtle crisp frosted pill background
-    labelGroup.appendChild(svgEl("rect", {
-      x: pillX,
-      y: pillY,
-      width: pillW,
-      height: pillH,
-      rx: 12,
-      fill: "rgba(255, 253, 248, 0.84)",
-      stroke: "rgba(20, 54, 93, 0.09)",
-      "stroke-width": "1"
-    }));
-
-    const nameText = svgEl("text", {
-      x: port.x,
-      y: nameY,
-      "text-anchor": "middle",
-      "font-family": "Gentium Plus, Noto Serif, serif",
-      "font-size": "15.5",
-      "font-weight": "700",
-      fill: isUnlocked ? "#14365D" : "#4A5968"
-    });
-    nameText.textContent = port.name;
-    labelGroup.appendChild(nameText);
-
-    const subText = svgEl("text", {
-      x: port.x,
-      y: subY,
-      "text-anchor": "middle",
-      "font-family": "Inter, sans-serif",
-      "font-size": "10.5",
-      "font-weight": "600",
-      fill: isUnlocked ? "#3E5063" : "#556473"
-    });
-    subText.textContent = isUnlocked
-      ? `${progress.masteredCount}/${progress.total} mastered`
-      : `Port ${port.id - 1} required`;
-    labelGroup.appendChild(subText);
-
-    g.appendChild(labelGroup);
     svg.appendChild(g);
   }
 
@@ -686,10 +855,10 @@ function renderMapView() {
   // Harbor Route Map Card
   const mapCard = el("section", "card map-card");
   const mapHeader = el("div", "map-header");
-  mapHeader.appendChild(el("h2", "", { text: "The Aegean Voyage" }));
+  mapHeader.appendChild(el("h2", "", { text: "The Aegean Voyage — Eastern Mediterranean" }));
   const legend = el("div", "map-legend");
   legend.innerHTML = `
-    <span><i class="legend-dot unlit"></i>New</span>
+    <span><i class="legend-dot unlit"></i>Unexplored</span>
     <span><i class="legend-dot learning"></i>Paired</span>
     <span><i class="legend-dot split"></i>Split</span>
     <span><i class="legend-dot mastered"></i>Mastered</span>
