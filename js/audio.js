@@ -5,6 +5,7 @@
  */
 
 const AUDIO_BASE_PATH = "./assets/audio/";
+const AUDIO_VERSION = "2";
 
 export function createAudioManager({ onFallback = null } = {}) {
   const missingKeys = new Set();
@@ -14,11 +15,11 @@ export function createAudioManager({ onFallback = null } = {}) {
   let lastFallbackToastAt = new Map();
 
   function getAudioPath(letter) {
-    return `${AUDIO_BASE_PATH}${letter.audioFile}`;
+    return `${AUDIO_BASE_PATH}${letter.audioFile}?v=${AUDIO_VERSION}`;
   }
 
   function getNameAudioPath(letter) {
-    return letter.nameAudioFile ? `${AUDIO_BASE_PATH}${letter.nameAudioFile}` : null;
+    return letter.nameAudioFile ? `${AUDIO_BASE_PATH}${letter.nameAudioFile}?v=${AUDIO_VERSION}` : null;
   }
 
   function stop() {
