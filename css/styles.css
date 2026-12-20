@@ -16,10 +16,10 @@
   --terracotta: #C85A32;
   --terracotta-dark: #A94522;
   --terracotta-soft: #F9EBE4;
-  --olive: #2D6A4F;
-  --olive-soft: #E5F2EC;
-  --gold: #D4A33A;
-  --gold-soft: #FBF4E1;
+  --olive: #1B7A68;
+  --olive-soft: #E2F3EF;
+  --gold: #E0A82E;
+  --gold-soft: #FDF5DF;
 
   --ink: #1D2530;
   --ink-muted: #566373;
@@ -429,10 +429,10 @@ kbd {
   letter-spacing: 0.04em;
 }
 
-.status-new { background: var(--bg-sand); color: var(--ink-muted); }
-.status-learning { background: var(--terracotta-soft); color: var(--terracotta-dark); }
-.status-split { background: var(--gold-soft); color: #7C5A0B; }
-.status-mastered { background: var(--olive-soft); color: var(--olive); }
+.status-new { background: var(--bg-sand); color: var(--ink-muted); border: 1px solid var(--border); }
+.status-learning { background: var(--terracotta-soft); color: var(--terracotta-dark); border: 1px solid #E8BFA9; }
+.status-split { background: var(--gold-soft); color: #7A5406; border: 1px solid #E8C76A; }
+.status-mastered { background: var(--olive-soft); color: #125C4E; border: 1px solid #9CD2C6; }
 
 /* ---------- First-Run Onboarding ---------- */
 
@@ -595,7 +595,7 @@ kbd {
 .mastery-fill {
   height: 100%;
   border-radius: 999px;
-  background: linear-gradient(90deg, var(--gold) 0%, #52B788 100%);
+  background: linear-gradient(90deg, var(--gold) 0%, var(--olive) 100%);
   transition: width 0.4s ease;
 }
 
@@ -657,6 +657,19 @@ kbd {
   color: var(--ink-muted);
 }
 
+.legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.legend-icon {
+  width: 13px;
+  height: 13px;
+  flex-shrink: 0;
+  display: inline-block;
+}
+
 .legend-dot {
   display: inline-block;
   width: 9px;
@@ -666,8 +679,8 @@ kbd {
   vertical-align: middle;
 }
 
-.legend-dot.mastered { background: var(--gold); box-shadow: 0 0 6px rgba(212, 163, 58, 0.7); }
-.legend-dot.split { background: var(--olive); }
+.legend-dot.mastered { background: var(--olive); box-shadow: 0 0 6px rgba(27, 122, 104, 0.55); }
+.legend-dot.split { background: var(--gold); }
 .legend-dot.learning { background: var(--terracotta); }
 .legend-dot.unlit { background: #C8C0B2; }
 
@@ -772,7 +785,7 @@ kbd {
 }
 
 .beacon-lit {
-  filter: drop-shadow(0 0 4px rgba(212, 163, 58, 0.9));
+  filter: drop-shadow(0 0 3.5px rgba(27, 122, 104, 0.65));
 }
 
 /* ---------- Port Inspector ---------- */
@@ -834,8 +847,8 @@ kbd {
 }
 
 .letter-card.is-mastered {
-  background: linear-gradient(180deg, #FDF9EE 0%, #EEF6F1 100%);
-  border-color: #B7D4C3;
+  background: linear-gradient(180deg, #F3FAF8 0%, #E7F4F1 100%);
+  border-color: #A7D6CC;
 }
 
 .letter-card-top {

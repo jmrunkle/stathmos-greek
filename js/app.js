@@ -359,6 +359,67 @@ function handleCardGraded(cardId, grade) {
   renderStudyView();
 }
 
+function getBeaconColors(status) {
+  if (status === "mastered") return { fill: "#1B7A68", stroke: "#125447", cls: "beacon-lit" };
+  if (status === "split") return { fill: "#E0A82E", stroke: "#94680A", cls: "" };
+  if (status === "learning") return { fill: "#C85A32", stroke: "#9B3F1F", cls: "" };
+  return { fill: "#F6F2E9", stroke: "#8A8275", cls: "" };
+}
+
+function buildBeaconSVG(cx, cy, r, status, titleText = "") {
+  const { fill, stroke, cls } = getBeaconColors(status);
+  const g = svgEl("g", { class: cls ? `map-beacon ${cls}` : "map-beacon" });
+
+  // Base empty parchment circle
+  g.appendChild(svgEl("circle", { cx, cy, r, fill: "#F6F2E9" }));
+
+  // Clockwise 1/3rd pie-wedge fill from 12 o'clock (-90 deg)
+  if (status === "learning") {
+    const x1 = Number((cx + r * 0.866025).toFixed(2));
+    const y1 = Number((cy + r * 0.5).toFixed(2));
+    g.appendChild(svgEl("path", {
+      d: `M ${cx} ${cy} L ${cx} ${(cy - r).toFixed(2)} A ${r} ${r} 0 0 1 ${x1} ${y1} Z`,
+      fill
+    }));
+  } else if (status === "split") {
+    const x1 = Number((cx - r * 0.866025).toFixed(2));
+    const y1 = Number((cy + r * 0.5).toFixed(2));
+    g.appendChild(svgEl("path", {
+      d: `M ${cx} ${cy} L ${cx} ${(cy - r).toFixed(2)} A ${r} ${r} 0 1 1 ${x1} ${y1} Z`,
+      fill
+    }));
+  } else if (status === "mastered") {
+    g.appendChild(svgEl("circle", { cx, cy, r, fill }));
+  }
+
+  // Crisp outer ring stroke
+  g.appendChild(svgEl("circle", {
+    cx,
+    cy,
+    r,
+    fill: "none",
+    stroke,
+    "stroke-width": "1.25"
+  }));
+
+  if (titleText) {
+    const title = svgEl("title");
+    title.textContent = titleText;
+    g.appendChild(title);
+  }
+  return g;
+}
+
+function buildLegendIconHTML(status) {
+  const svg = svgEl("svg", {
+    viewBox: "0 0 14 14",
+    class: "legend-icon",
+    "aria-hidden": "true"
+  });
+  svg.appendChild(buildBeaconSVG(7, 7, 5.4, status));
+  return svg.outerHTML;
+}
+
 /* ---------- Harbor Route SVG Map (True-Scale Eastern Mediterranean) ---------- */
 
 function nearestRectAnchor(cx, cy, w, h, tx, ty) {
@@ -483,7 +544,7 @@ function buildHarborSVG(unlockedPorts) {
     const allMastered = progress.masteredCount === progress.total && progress.total > 0;
     const pin = projectLatLon(geo.lat, geo.lon);
 
-    // Exploration ratio: distinct per-port watercolor tint, shifting olive/gold on mastery
+    // Exploration ratio: distinct per-port watercolor tint; Split = amber, Mastered = emerald-teal
     const pairedRatio = progress.total > 0 ? progress.pairedReviewedCount / progress.total : 0;
     const splitRatio = progress.total > 0 ? (progress.splitCount + progress.masteredCount) / progress.total : 0;
     const tint = (geo.wash && geo.wash.tint) || "#C86D44";
@@ -491,12 +552,12 @@ function buildHarborSVG(unlockedPorts) {
     let regionFill = tint;
     let regionOpacity = 0;
     if (allMastered) {
-      regionFill = "#2D6A4F";
-      regionOpacity = 0.72;
+      regionFill = "#1B7A68";
+      regionOpacity = 0.64;
     } else if (isUnlocked) {
       if (splitRatio > 0) {
-        regionFill = "#52896B";
-        regionOpacity = 0.54 + splitRatio * 0.14;
+        regionFill = "#E0A82E";
+        regionOpacity = 0.52 + splitRatio * 0.12;
       } else if (pairedRatio > 0) {
         regionFill = tint;
         regionOpacity = 0.48 + pairedRatio * 0.12;
@@ -533,17 +594,17 @@ function buildHarborSVG(unlockedPorts) {
       }));
     }
     if (allMastered) {
-      const goldId = `gold-glow-${port.id}`;
-      const gGrad = svgEl("radialGradient", { id: goldId, cx: "50%", cy: "50%", r: "50%" });
-      gGrad.appendChild(svgEl("stop", { offset: "0%", "stop-color": "#D4A33A", "stop-opacity": "0.65" }));
-      gGrad.appendChild(svgEl("stop", { offset: "100%", "stop-color": "#D4A33A", "stop-opacity": "0" }));
-      defs.appendChild(gGrad);
+      const glowId = `emerald-glow-${port.id}`;
+      const eGrad = svgEl("radialGradient", { id: glowId, cx: "50%", cy: "50%", r: "50%" });
+      eGrad.appendChild(svgEl("stop", { offset: "0%", "stop-color": "#1B7A68", "stop-opacity": "0.7" }));
+      eGrad.appendChild(svgEl("stop", { offset: "100%", "stop-color": "#1B7A68", "stop-opacity": "0" }));
+      defs.appendChild(eGrad);
 
       regionsLayer.appendChild(svgEl("circle", {
         cx: pin.x,
         cy: pin.y,
         r: 36,
-        fill: `url(#${goldId})`,
+        fill: `url(#${glowId})`,
         class: "map-region"
       }));
     }
@@ -661,8 +722,8 @@ function buildHarborSVG(unlockedPorts) {
       cx: pin.x,
       cy: pin.y,
       r: isSelected ? 6 : 5,
-      fill: !isUnlocked ? "#7C8A96" : allMastered ? "#D4A33A" : isSelected ? "#C85A32" : "#14365D",
-      stroke: allMastered ? "#2D6A4F" : "#FFFDF8",
+      fill: !isUnlocked ? "#7C8A96" : allMastered ? "#1B7A68" : isSelected ? "#C85A32" : "#14365D",
+      stroke: "#FFFDF8",
       "stroke-width": "1.8"
     }));
 
@@ -702,8 +763,8 @@ function buildHarborSVG(unlockedPorts) {
       cx: medX,
       cy: medY,
       r: 16,
-      fill: !isUnlocked ? "#E4DFD4" : allMastered ? "#2D6A4F" : "#FFFDF8",
-      stroke: !isUnlocked ? "#9EA8B0" : allMastered ? "#D4A33A" : isSelected ? "#C85A32" : "#14365D",
+      fill: !isUnlocked ? "#E4DFD4" : allMastered ? "#1B7A68" : "#FFFDF8",
+      stroke: !isUnlocked ? "#9EA8B0" : allMastered ? "#125447" : isSelected ? "#C85A32" : "#14365D",
       "stroke-width": "2"
     }));
 
@@ -715,7 +776,7 @@ function buildHarborSVG(unlockedPorts) {
         "font-family": "Gentium Plus, Noto Serif, serif",
         "font-size": "15",
         "font-weight": "700",
-        fill: allMastered ? "#FDF4DA" : "#14365D"
+        fill: allMastered ? "#FFFDF8" : "#14365D"
       });
       num.textContent = String(port.id);
       g.appendChild(num);
@@ -783,39 +844,16 @@ function buildHarborSVG(unlockedPorts) {
       : `Port ${port.id - 1} required`;
     g.appendChild(subText);
 
-    // Harbor beacon lantern dots aligned cleanly along bottom of right column
+    // Progressive 1/3rd pie-wedge harbor beacons aligned along bottom of right column
     const count = progress.letters.length;
-    const spread = Math.min(12.5, 96 / Math.max(1, count));
+    const beaconR = 4.4;
+    const spread = count > 1 ? Math.min(13.8, 96 / (count - 1)) : 0;
     const beaconY = cardY + 46;
     progress.letters.forEach((letter, idx) => {
       const status = getLetterStatus(state.profile.cards, letter);
-      const bx = textX + 4 + idx * spread;
-      let fill = "#C8C0B2";
-      let stroke = "#8B8477";
-      let cls = "";
-      if (status === "mastered") {
-        fill = "#D4A33A";
-        stroke = "#2D6A4F";
-        cls = "beacon-lit";
-      } else if (status === "split") {
-        fill = "#2D6A4F";
-        stroke = "#1F4D39";
-      } else if (status === "learning") {
-        fill = "#C85A32";
-        stroke = "#943E1E";
-      }
-      const lantern = svgEl("circle", {
-        cx: bx,
-        cy: beaconY,
-        r: 3.6,
-        fill,
-        stroke,
-        "stroke-width": "1.1",
-        class: cls
-      });
-      const title = svgEl("title");
-      title.textContent = `${letter.upper} ${letter.lower} (${letter.name}): ${status}`;
-      lantern.appendChild(title);
+      const bx = Number((textX + 5 + idx * spread).toFixed(2));
+      const labelStatus = status === "learning" ? "paired (1/3)" : status === "split" ? "split (2/3)" : status === "mastered" ? "mastered (3/3)" : "unexplored (0/3)";
+      const lantern = buildBeaconSVG(bx, beaconY, beaconR, status, `${letter.upper} ${letter.lower} (${letter.name}): ${labelStatus}`);
       g.appendChild(lantern);
     });
 
@@ -1000,10 +1038,10 @@ function renderMapView() {
   mapHeader.appendChild(el("h2", "", { text: "The Aegean Voyage — Eastern Mediterranean" }));
   const legend = el("div", "map-legend");
   legend.innerHTML = `
-    <span><i class="legend-dot unlit"></i>Unexplored</span>
-    <span><i class="legend-dot learning"></i>Paired</span>
-    <span><i class="legend-dot split"></i>Split</span>
-    <span><i class="legend-dot mastered"></i>Mastered</span>
+    <span class="legend-item">${buildLegendIconHTML("new")}Unexplored</span>
+    <span class="legend-item">${buildLegendIconHTML("learning")}Paired</span>
+    <span class="legend-item">${buildLegendIconHTML("split")}Split</span>
+    <span class="legend-item">${buildLegendIconHTML("mastered")}Mastered</span>
   `;
   mapHeader.appendChild(legend);
   mapCard.appendChild(mapHeader);
@@ -1046,7 +1084,7 @@ function renderMapView() {
     top.appendChild(el("span", "letter-card-glyphs", {
       text: letter.final ? `${letter.upper} ${letter.lower} ${letter.final}` : `${letter.upper} ${letter.lower}`
     }));
-    top.appendChild(el("span", `status-chip status-${status}`, { text: status }));
+    top.appendChild(el("span", `status-chip status-${status}`, { text: status === "learning" ? "paired" : status }));
     lCard.appendChild(top);
 
     const meta = el("div", "letter-card-meta");
