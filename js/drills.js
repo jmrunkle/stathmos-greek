@@ -126,9 +126,8 @@ function buildGradingRow(card, onGrade) {
   const row = el("div", "grade-row");
 
   const buttons = [
-    { grade: "again", label: "Again", key: "1", sub: formatInterval(intervals.again), cls: "grade-again" },
-    { grade: "hard", label: "Hard", key: "2", sub: formatInterval(intervals.hard), cls: "grade-hard" },
-    { grade: "good", label: "Good", key: "3", sub: formatInterval(intervals.good), cls: "grade-good" }
+    { grade: "again", label: "Not Yet", key: "1", sub: formatInterval(intervals.again), cls: "grade-again" },
+    { grade: "good", label: "Knew It", key: "2", sub: formatInterval(intervals.good), cls: "grade-good" }
   ];
 
   for (const b of buttons) {
@@ -232,8 +231,7 @@ export function renderSoundOutDrill(container, { card, letter, settings, audio, 
       }
       if (revealed) {
         if (e.key === "1") { e.preventDefault(); onGrade("again"); return true; }
-        if (e.key === "2") { e.preventDefault(); onGrade("hard"); return true; }
-        if (e.key === "3") { e.preventDefault(); onGrade("good"); return true; }
+        if (e.key === "2") { e.preventDefault(); onGrade("good"); return true; }
       }
       return false;
     }

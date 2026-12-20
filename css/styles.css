@@ -1084,9 +1084,10 @@ kbd {
 
 .grade-row {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 10px;
-  margin-top: 18px;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 12px;
+  max-width: 440px;
+  margin: 18px auto 0;
 }
 
 .grade-btn {
