@@ -77,7 +77,7 @@ function normalizeCard(raw, fallbackId, lettersById) {
 function normalizeSettings(rawSettings) {
   const s = rawSettings && typeof rawSettings === "object" ? rawSettings : {};
   const newCardsPerDay = Number.isFinite(Number(s.newCardsPerDay))
-    ? Math.max(1, Math.min(24, Math.round(Number(s.newCardsPerDay))))
+    ? Math.max(1, Math.min(32, Math.round(Number(s.newCardsPerDay))))
     : DEFAULT_SETTINGS.newCardsPerDay;
   return {
     showLetterNames: Boolean(s.showLetterNames),

@@ -245,10 +245,10 @@ function handleCardGraded(cardId, grade) {
 
 function buildHarborSVG(unlockedPorts) {
   const svg = svgEl("svg", {
-    viewBox: "0 0 1000 370",
+    viewBox: "0 0 1080 390",
     class: "harbor-svg",
     role: "img",
-    "aria-label": "Aegean Voyage Harbor Map connecting Athens, Corinth, Ephesus, Alexandria, and Delphi"
+    "aria-label": "Aegean Voyage Harbor Map connecting Athens, Corinth, Ephesus, Alexandria, Delphi, and Patmos"
   });
 
   // Subtle decorative Aegean sea wave contours & islands
@@ -291,15 +291,13 @@ function buildHarborSVG(unlockedPorts) {
   compass.appendChild(nLabel);
   svg.appendChild(compass);
 
-  // Dotted sailing route connecting the 5 ports
-  const routeCoords = [
-    "M 165 165 C 235 165, 275 235, 345 235",
-    "M 345 235 C 430 235, 470 145, 560 145",
-    "M 560 145 C 630 145, 650 265, 720 265",
-    "M 720 265 C 790 265, 805 135, 875 135"
-  ];
-  routeCoords.forEach((d, idx) => {
-    const nextUnlocked = unlockedPorts.includes(idx + 2);
+  // Dotted sailing route connecting all ports dynamically
+  for (let i = 0; i < PORTS.length - 1; i += 1) {
+    const a = PORTS[i];
+    const b = PORTS[i + 1];
+    const midX = (a.x + b.x) / 2;
+    const d = `M ${a.x} ${a.y} C ${midX} ${a.y}, ${midX} ${b.y}, ${b.x} ${b.y}`;
+    const nextUnlocked = unlockedPorts.includes(b.id);
     svg.appendChild(svgEl("path", {
       d,
       fill: "none",
@@ -308,7 +306,7 @@ function buildHarborSVG(unlockedPorts) {
       "stroke-dasharray": nextUnlocked ? "7 6" : "5 7",
       "stroke-linecap": "round"
     }));
-  });
+  }
 
   // Port medallions & per-letter beacon lanterns
   for (const port of PORTS) {
@@ -759,8 +757,10 @@ function renderStudyView() {
 
   const letterPort = PORTS.find((p) => p.id === letter.port) || PORTS[0];
   const unlockedPorts = getUnlockedPorts(state.profile.cards, state.letters, state.profile.settings);
-  const distractorPool = state.letters.filter((l) => unlockedPorts.includes(l.port));
-  const poolForDrills = distractorPool.length >= 6 ? distractorPool : state.letters;
+  const targetKind = letter.kind || "letter";
+  const sameKindAll = state.letters.filter((l) => (l.kind || "letter") === targetKind);
+  const sameKindUnlocked = sameKindAll.filter((l) => unlockedPorts.includes(l.port));
+  const poolForDrills = sameKindUnlocked.length >= 6 ? sameKindUnlocked : sameKindAll;
   const mode = pickExerciseMode(card, sess.mode, sess.completedCount);
 
   const stageHost = el("div");
@@ -853,7 +853,7 @@ function renderSettingsView() {
   unlockInput.addEventListener("change", () => {
     state.profile.settings.unlockAllPorts = unlockInput.checked;
     persist();
-    showToast(unlockInput.checked ? "All 5 ports unlocked." : "Sequential harbor progression restored.");
+    showToast(unlockInput.checked ? `All ${PORTS.length} ports unlocked.` : "Sequential harbor progression restored.");
   });
   unlockSwitch.appendChild(unlockInput);
   unlockSwitch.appendChild(el("span", "switch-slider"));
@@ -869,12 +869,12 @@ function renderSettingsView() {
   const newInput = el("input", "num-input", {
     type: "number",
     min: "1",
-    max: "24",
+    max: String(state.letters.length),
     value: String(state.profile.settings.newCardsPerDay),
     "aria-label": "New Cards Per Day"
   });
   newInput.addEventListener("change", () => {
-    const val = Math.max(1, Math.min(24, Math.round(Number(newInput.value) || 4)));
+    const val = Math.max(1, Math.min(state.letters.length, Math.round(Number(newInput.value) || 4)));
     newInput.value = String(val);
     state.profile.settings.newCardsPerDay = val;
     persist();
@@ -950,7 +950,7 @@ function renderSettingsView() {
   resetRow.style.marginTop = "10px";
   const resetInfo = el("div");
   resetInfo.appendChild(el("div", "setting-label", { text: `Reset ${state.profile.displayName}'s Profile` }));
-  resetInfo.appendChild(el("div", "setting-help", { text: "Clear all review history and return all 24 letters to New." }));
+  resetInfo.appendChild(el("div", "setting-help", { text: `Clear all review history and return all ${state.letters.length} items to New.` }));
   resetRow.appendChild(resetInfo);
   resetRow.appendChild(el("button", "btn btn-danger btn-sm", {
     type: "button",

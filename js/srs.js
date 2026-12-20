@@ -10,8 +10,9 @@ export const PORTS = [
     greekName: "ΑΘΗΝΑΙ",
     subtitle: "Vowels & Familiar Anchors",
     description: "Begin with clean Greek vowels and consonants that look and sound like old friends.",
-    x: 165,
-    y: 165,
+    x: 110,
+    y: 175,
+    labelPos: "below",
     labelOffset: { x: 0, y: 42 }
   },
   {
@@ -20,8 +21,9 @@ export const PORTS = [
     greekName: "ΚΟΡΙΝΘΟΣ",
     subtitle: "False Friends",
     description: "Rewire Latin habits on Η, Ν, Ρ, Β, and Χ—letters that wear familiar disguises.",
-    x: 345,
-    y: 235,
+    x: 280,
+    y: 245,
+    labelPos: "below",
     labelOffset: { x: 0, y: 42 }
   },
   {
@@ -30,8 +32,9 @@ export const PORTS = [
     greekName: "ΕΦΕΣΟΣ",
     subtitle: "Soft & Flowing",
     description: "Sail east across the Aegean to master liquids, nasals, stops, and final sigma (ς).",
-    x: 560,
-    y: 145,
+    x: 455,
+    y: 155,
+    labelPos: "above",
     labelOffset: { x: 0, y: -34 }
   },
   {
@@ -40,8 +43,9 @@ export const PORTS = [
     greekName: "ΑΛΕΞΑΝΔΡΕΙΑ",
     subtitle: "Aspirated & Rare",
     description: "Unlock breathy consonants, hard gamma, rounded upsilon, and the wide-open omega.",
-    x: 720,
-    y: 265,
+    x: 630,
+    y: 255,
+    labelPos: "below",
     labelOffset: { x: 0, y: 42 }
   },
   {
@@ -49,10 +53,22 @@ export const PORTS = [
     name: "Delphi",
     greekName: "ΔΕΛΦΟΙ",
     subtitle: "Double Consonants",
-    description: "Finish the voyage at the oracle with the three crisp double-consonant glyphs.",
-    x: 875,
-    y: 135,
+    description: "Master the three crisp double-consonant glyphs before the bonus diphthong crossing.",
+    x: 805,
+    y: 145,
+    labelPos: "above",
     labelOffset: { x: 0, y: -34 }
+  },
+  {
+    id: 6,
+    name: "Patmos",
+    greekName: "ΠΑΤΜΟΣ",
+    subtitle: "Vowel Diphthongs",
+    description: "Master the 8 Classical & Biblical Greek vowel combinations that form single blended sounds.",
+    x: 970,
+    y: 230,
+    labelPos: "below",
+    labelOffset: { x: 0, y: 42 }
   }
 ];
 
@@ -367,7 +383,8 @@ export function buildDailyQueue(cards, letters, settings = DEFAULT_SETTINGS, sta
     });
 
   const introducedToday = stats.lastStudyDate === todayStr ? (stats.introducedToday || 0) : 0;
-  const maxNew = Math.max(1, Math.min(24, Number(settings.newCardsPerDay) || DEFAULT_SETTINGS.newCardsPerDay));
+  const maxNewCap = Math.max(24, letters.length);
+  const maxNew = Math.max(1, Math.min(maxNewCap, Number(settings.newCardsPerDay) || DEFAULT_SETTINGS.newCardsPerDay));
   const newRemaining = Math.max(0, maxNew - introducedToday);
 
   const newCards = active

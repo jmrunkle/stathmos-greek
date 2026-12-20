@@ -6,14 +6,14 @@ Built with vanilla HTML, CSS, and ES6+ JavaScript, with **zero build step** and 
 
 ## Features
 
-- **The Aegean Voyage (5 Ports):** Progress sequentially across **Athens**, **Corinth**, **Ephesus**, **Alexandria**, and **Delphi**. Per-letter harbor beacon lanterns light up as each letter reaches `Mastered`.
+- **The Aegean Voyage (6 Ports):** Progress sequentially across **Athens**, **Corinth**, **Ephesus**, **Alexandria**, **Delphi**, and **Patmos** (8 Greek vowel diphthongs). Per-item harbor beacon lanterns light up as each letter or diphthong reaches `Mastered`.
 - **Sound-First Pedagogy:** Drills prioritize the phoneme (`/k/`, `/g/`, `/a/`) and audio over letter names (*Show Letter Names* toggle is off by default in Settings).
 - **Paired-to-Split SRS Lifecycle:** Letters start paired (`Δ δ`, or `Σ σ ς` for Sigma). When a paired card reaches an interval of **3+ days**, it automatically splits into independent Majuscule, Minuscule (and Final for Sigma) cards initialized at 1 day. Split cards reach **Mastered** at **14+ days**.
 - **4 Exercise Modes:**
   1. **Sound-Out** (`Letter → Phoneme`) with self-grading (**Again / Hard / Good**).
   2. **Dictation Tile** (`Phoneme → Letter`) with lookalike-weighted distractors.
   3. **Case Match** (`Majuscule ↔ Minuscule`) pure visual wiring.
-  4. **Blending Board** (unlocks at Port 2) with 48 progressive 2- and 3-letter syllables.
+  4. **Blending Board** (unlocks at Port 2) with 56 progressive 2- and 3-tile syllables (including Port 6 consonant + diphthong blends).
 - **Multi-User Profiles:** Switch between **Jason** and **Serene** in one click. All data lives locally in `localStorage` (`stathmos_v1_jason`, `stathmos_v1_serene`), with JSON export/import backup in Settings.
 
 ## Running Locally
@@ -60,6 +60,14 @@ Place one short pronunciation clip per letter inside `./assets/audio/` using the
 | 5 · Delphi | `Ζ ζ` Zeta | `zeta.m4a` |
 | 5 · Delphi | `Ξ ξ` Xi | `xi.m4a` |
 | 5 · Delphi | `Ψ ψ` Psi | `psi.m4a` |
+| 6 · Patmos | `ΑΙ αι` Alpha-Iota | `diphthongs/ai.m4a` |
+| 6 · Patmos | `ΑΥ αυ` Alpha-Upsilon | `diphthongs/au.m4a` |
+| 6 · Patmos | `ΕΙ ει` Epsilon-Iota | `diphthongs/ei.m4a` |
+| 6 · Patmos | `ΕΥ ευ` Epsilon-Upsilon | `diphthongs/eu.m4a` |
+| 6 · Patmos | `ΗΥ ηυ` Eta-Upsilon | `diphthongs/eu-eta.m4a` |
+| 6 · Patmos | `ΟΙ οι` Omicron-Iota | `diphthongs/oi.m4a` |
+| 6 · Patmos | `ΟΥ ου` Omicron-Upsilon | `diphthongs/ou.m4a` |
+| 6 · Patmos | `ΥΙ υι` Upsilon-Iota | `diphthongs/ui.m4a` |
 
 Use **Settings → Audio Test & File Mapping** to verify clips after adding them.
 

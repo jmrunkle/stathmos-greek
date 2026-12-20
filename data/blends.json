@@ -478,5 +478,85 @@
     "phonemes": "/dz/ + /eː/ + /s/",
     "guide": "dzays",
     "hint": "dz (adze) + long e (hey) + final s (sun)"
+  },
+  {
+    "id": "b49",
+    "greek": "και",
+    "glyphs": ["κ", "αι"],
+    "letters": ["kappa", "diphthong_ai"],
+    "minPort": 6,
+    "phonemes": "/k/ + /aɪ/",
+    "guide": "kye",
+    "hint": "k (king) + ai (aisle)"
+  },
+  {
+    "id": "b50",
+    "greek": "μου",
+    "glyphs": ["μ", "ου"],
+    "letters": ["mu", "diphthong_ou"],
+    "minPort": 6,
+    "phonemes": "/m/ + /uː/",
+    "guide": "moo",
+    "hint": "m (mother) + ou (soup)"
+  },
+  {
+    "id": "b51",
+    "greek": "σου",
+    "glyphs": ["σ", "ου"],
+    "letters": ["sigma", "diphthong_ou"],
+    "minPort": 6,
+    "phonemes": "/s/ + /uː/",
+    "guide": "soo",
+    "hint": "s (sun) + ou (soup)"
+  },
+  {
+    "id": "b52",
+    "greek": "τοι",
+    "glyphs": ["τ", "οι"],
+    "letters": ["tau", "diphthong_oi"],
+    "minPort": 6,
+    "phonemes": "/t/ + /ɔɪ/",
+    "guide": "toy",
+    "hint": "t (top) + oi (oil)"
+  },
+  {
+    "id": "b53",
+    "greek": "ναι",
+    "glyphs": ["ν", "αι"],
+    "letters": ["nu", "diphthong_ai"],
+    "minPort": 6,
+    "phonemes": "/n/ + /aɪ/",
+    "guide": "nye",
+    "hint": "n (net) + ai (aisle)"
+  },
+  {
+    "id": "b54",
+    "greek": "που",
+    "glyphs": ["π", "ου"],
+    "letters": ["pi", "diphthong_ou"],
+    "minPort": 6,
+    "phonemes": "/p/ + /uː/",
+    "guide": "poo",
+    "hint": "p (pen) + ou (soup)"
+  },
+  {
+    "id": "b55",
+    "greek": "θει",
+    "glyphs": ["θ", "ει"],
+    "letters": ["theta", "diphthong_ei"],
+    "minPort": 6,
+    "phonemes": "/θ/ + /eɪ/",
+    "guide": "thay",
+    "hint": "th (thin) + ei (eight)"
+  },
+  {
+    "id": "b56",
+    "greek": "φευ",
+    "glyphs": ["φ", "ευ"],
+    "letters": ["phi", "diphthong_eu"],
+    "minPort": 6,
+    "phonemes": "/f/ + /eu/",
+    "guide": "feh-oo",
+    "hint": "f (photo) + eu (feud)"
   }
 ]
