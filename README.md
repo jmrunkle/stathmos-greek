@@ -80,6 +80,7 @@ Use **Settings → Audio Test & File Mapping** to verify clips after adding them
 - **Sound Check:** `Space` or `R` to replay, `1` No, `2` Yes, `Enter` to continue after a miss.
 - **Dictation Tile:** `Space` or `R` to replay, `1`–`6` to choose a tile, `Enter` to continue after a miss.
 - **Case Match:** `1`–`4` to choose the opposite-case partner, `Enter` to continue after a miss.
+- **Harbor Watch Complete:** `1`–`3` to choose an option, `Enter` / `Space` for the primary action, `Esc` to return to the Map.
 - **Blending Board:** `Space` to blend/separate tiles, `←` / `→` to step through syllables.
 
 ## Deploying to GitHub Pages

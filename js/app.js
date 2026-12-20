@@ -1245,36 +1245,76 @@ function renderStudyView() {
       : null;
     const maxBatch = Math.max(1, Number(state.profile.settings.newCardsPerDay) || 4);
 
-    const btns = el("div", "welcome-actions");
-    btns.style.justifyContent = "center";
+    const completeActions = [];
     if (newlyUnlockedPort) {
-      btns.appendChild(el("button", "btn btn-terracotta", {
-        type: "button",
-        text: `Continue to ${newlyUnlockedPort.name}`,
-        onClick: () => startStudySession({ portId: newlyUnlockedPort.id, mode: sess.mode, ignoreDailyNewCap: true })
-      }));
+      completeActions.push({
+        label: `Continue to ${newlyUnlockedPort.name}`,
+        cls: "btn btn-terracotta",
+        run: () => startStudySession({ portId: newlyUnlockedPort.id, mode: sess.mode, ignoreDailyNewCap: true })
+      });
     } else if (nextAvailable.availableNewCount > 0) {
       const nextCount = Math.min(maxBatch, nextAvailable.availableNewCount);
-      btns.appendChild(el("button", "btn btn-terracotta", {
-        type: "button",
-        text: `Continue: Next ${nextCount} New`,
-        onClick: () => startStudySession({ portId: null, mode: sess.mode, ignoreDailyNewCap: true })
-      }));
+      completeActions.push({
+        label: `Continue: Next ${nextCount} New`,
+        cls: "btn btn-terracotta",
+        run: () => startStudySession({ portId: null, mode: sess.mode, ignoreDailyNewCap: true })
+      });
     }
-    btns.appendChild(el("button", "btn btn-primary", {
-      type: "button",
-      text: "Back to Harbor Map",
-      onClick: () => {
+    completeActions.push({
+      label: "Back to Harbor Map",
+      cls: "btn btn-primary",
+      run: () => {
         state.session = null;
         navigate("map");
       }
-    }));
-    btns.appendChild(el("button", "btn btn-secondary", {
-      type: "button",
-      text: "Review Learned Cards",
-      onClick: () => startStudySession({ portId: sess.portId, mode: sess.mode, practiceExtra: true, practiceMode: "review-only" })
-    }));
+    });
+    completeActions.push({
+      label: "Review Learned Cards",
+      cls: "btn btn-secondary",
+      run: () => startStudySession({ portId: sess.portId, mode: sess.mode, practiceExtra: true, practiceMode: "review-only" })
+    });
+
+    const btns = el("div", "welcome-actions");
+    btns.style.justifyContent = "center";
+    completeActions.forEach((action, idx) => {
+      btns.appendChild(el("button", action.cls, {
+        type: "button",
+        text: `${action.label}  [${idx + 1}]`,
+        onClick: action.run
+      }));
+    });
     done.appendChild(btns);
+
+    done.appendChild(el("p", "muted-text", {
+      text: `Keyboard: 1–${completeActions.length} to choose · Enter / Space for ${completeActions[0].label} · Esc for Map`
+    }));
+    done.lastElementChild.style.marginTop = "14px";
+    done.lastElementChild.style.marginBottom = "0";
+    done.lastElementChild.style.fontSize = "0.82rem";
+
+    state.activeKeyHandler = (e) => {
+      if (/^[1-9]$/.test(e.key)) {
+        const idx = Number(e.key) - 1;
+        if (completeActions[idx]) {
+          e.preventDefault();
+          completeActions[idx].run();
+          return true;
+        }
+      }
+      if (e.key === "Enter" || e.code === "Space") {
+        e.preventDefault();
+        completeActions[0].run();
+        return true;
+      }
+      if (e.key === "Escape") {
+        e.preventDefault();
+        state.session = null;
+        navigate("map");
+        return true;
+      }
+      return false;
+    };
+
     mainEl.appendChild(done);
     return;
   }
