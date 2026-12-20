@@ -442,49 +442,67 @@ function buildHarborSVG(unlockedPorts) {
     const allMastered = progress.masteredCount === progress.total && progress.total > 0;
     const pin = projectLatLon(geo.lat, geo.lon);
 
-    // Exploration ratio: 0.35 weight for paired review, 0.65 for mastery
+    // Exploration ratio: distinct per-port watercolor tint, shifting olive/gold on mastery
     const pairedRatio = progress.total > 0 ? progress.pairedReviewedCount / progress.total : 0;
-    const masteredRatio = progress.total > 0 ? progress.masteredCount / progress.total : 0;
     const splitRatio = progress.total > 0 ? (progress.splitCount + progress.masteredCount) / progress.total : 0;
+    const tint = (geo.wash && geo.wash.tint) || "#C86D44";
 
-    let regionFill = "#EAE3D4";
+    let regionFill = tint;
     let regionOpacity = 0;
     if (allMastered) {
       regionFill = "#2D6A4F";
-      regionOpacity = 0.56;
+      regionOpacity = 0.72;
     } else if (isUnlocked) {
       if (splitRatio > 0) {
-        regionFill = masteredRatio > 0.3 ? "#629460" : "#C99D44";
-        regionOpacity = 0.42 + splitRatio * 0.18;
+        regionFill = "#52896B";
+        regionOpacity = 0.54 + splitRatio * 0.14;
       } else if (pairedRatio > 0) {
-        regionFill = "#D48B54";
-        regionOpacity = 0.38 + pairedRatio * 0.18;
+        regionFill = tint;
+        regionOpacity = 0.48 + pairedRatio * 0.12;
       } else {
-        regionFill = "#DFAD87";
-        regionOpacity = 0.32;
+        regionFill = tint;
+        regionOpacity = 0.38;
       }
     }
 
     portStates[port.id] = { geo, isUnlocked, isSelected, progress, allMastered, pin };
 
-    if (regionOpacity > 0) {
-      regionsLayer.appendChild(svgEl("path", {
-        d: geo.regionPath,
-        fill: regionFill,
+    if (regionOpacity > 0 && geo.wash) {
+      const gradId = `region-grad-${port.id}`;
+      const rGrad = svgEl("radialGradient", {
+        id: gradId,
+        cx: "50%",
+        cy: "50%",
+        r: "50%"
+      });
+      rGrad.appendChild(svgEl("stop", { offset: "0%", "stop-color": regionFill, "stop-opacity": "0.95" }));
+      rGrad.appendChild(svgEl("stop", { offset: "48%", "stop-color": regionFill, "stop-opacity": "0.62" }));
+      rGrad.appendChild(svgEl("stop", { offset: "100%", "stop-color": regionFill, "stop-opacity": "0" }));
+      defs.appendChild(rGrad);
+
+      const scale = isSelected ? 1.08 : 1;
+      regionsLayer.appendChild(svgEl("ellipse", {
+        cx: geo.wash.cx,
+        cy: geo.wash.cy,
+        rx: (geo.wash.rx * scale).toFixed(1),
+        ry: (geo.wash.ry * scale).toFixed(1),
+        fill: `url(#${gradId})`,
         opacity: regionOpacity.toFixed(2),
-        filter: "url(#region-soft-edge)",
         class: `map-region ${isSelected ? "is-selected" : ""}`
       }));
     }
     if (allMastered) {
-      // Subtle warm gold glow around mastered harbor
+      const goldId = `gold-glow-${port.id}`;
+      const gGrad = svgEl("radialGradient", { id: goldId, cx: "50%", cy: "50%", r: "50%" });
+      gGrad.appendChild(svgEl("stop", { offset: "0%", "stop-color": "#D4A33A", "stop-opacity": "0.65" }));
+      gGrad.appendChild(svgEl("stop", { offset: "100%", "stop-color": "#D4A33A", "stop-opacity": "0" }));
+      defs.appendChild(gGrad);
+
       regionsLayer.appendChild(svgEl("circle", {
         cx: pin.x,
         cy: pin.y,
-        r: 28,
-        fill: "#D4A33A",
-        opacity: "0.35",
-        filter: "url(#region-soft-edge)",
+        r: 36,
+        fill: `url(#${goldId})`,
         class: "map-region"
       }));
     }

@@ -99,6 +99,7 @@ export const PORT_GEO = {
     "region": "Attica & Euboea",
     "cx": 398,
     "cy": 42,
+    "wash": { "cx": 344, "cy": 106, "rx": 62, "ry": 56, "tint": "#C86D44" },
     "regionPath": "M297.6,50L333.1,43.3L395.9,83.3L368.6,150L324.9,156.7L311.3,126.7L308.5,101.3L297.6,73.3Z"
   },
   "2": {
@@ -107,6 +108,7 @@ export const PORT_GEO = {
     "region": "Peloponnese",
     "cx": 132,
     "cy": 256,
+    "wash": { "cx": 274, "cy": 172, "rx": 82, "ry": 74, "tint": "#C98A3A" },
     "regionPath": "M196.6,100L267.6,105.3L304.7,114.7L324.9,132L338.6,170L324.9,238.7L215.7,241.3L188.4,173.3Z"
   },
   "3": {
@@ -115,6 +117,7 @@ export const PORT_GEO = {
     "region": "Ionia",
     "cx": 740,
     "cy": 96,
+    "wash": { "cx": 578, "cy": 124, "rx": 115, "ry": 98, "tint": "#B86B4B" },
     "regionPath": "M477.8,30L674.4,30L674.4,196.7L532.4,203.3L516.1,156.7L472.4,113.3L477.8,63.3Z"
   },
   "4": {
@@ -123,6 +126,7 @@ export const PORT_GEO = {
     "region": "Nile Delta",
     "cx": 486,
     "cy": 530,
+    "wash": { "cx": 715, "cy": 592, "rx": 152, "ry": 94, "tint": "#C7963E" },
     "regionPath": "M576.1,530L838.3,530L838.3,686.7L576.1,686.7Z"
   },
   "5": {
@@ -131,6 +135,7 @@ export const PORT_GEO = {
     "region": "Phocis & Central Greece",
     "cx": 122,
     "cy": 78,
+    "wash": { "cx": 236, "cy": 52, "rx": 106, "ry": 82, "tint": "#4F8278" },
     "regionPath": "M136.5,-40L311.3,-40L303.1,53.3L308.5,90L294.9,108L193.9,101.3L136.5,46.7Z"
   },
   "6": {
@@ -139,6 +144,7 @@ export const PORT_GEO = {
     "region": "Dodecanese & Aegean Islands",
     "cx": 710,
     "cy": 264,
+    "wash": { "cx": 486, "cy": 196, "rx": 112, "ry": 86, "tint": "#C2755E" },
     "regionPath": "M379.5,134.7L509,126.7L519.9,160L528.6,200L592.5,256.7L546.1,280L412.3,243.3L368.6,193.3Z"
   }
 };
