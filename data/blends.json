@@ -1,0 +1,482 @@
+[
+  {
+    "id": "b01",
+    "greek": "κα",
+    "glyphs": ["κ", "α"],
+    "letters": ["kappa", "alpha"],
+    "minPort": 1,
+    "phonemes": "/k/ + /a/",
+    "guide": "kah",
+    "hint": "k (king) + a (father)"
+  },
+  {
+    "id": "b02",
+    "greek": "τα",
+    "glyphs": ["τ", "α"],
+    "letters": ["tau", "alpha"],
+    "minPort": 1,
+    "phonemes": "/t/ + /a/",
+    "guide": "tah",
+    "hint": "t (top) + a (father)"
+  },
+  {
+    "id": "b03",
+    "greek": "το",
+    "glyphs": ["τ", "ο"],
+    "letters": ["tau", "omicron"],
+    "minPort": 1,
+    "phonemes": "/t/ + /o/",
+    "guide": "toh",
+    "hint": "t (top) + o (obey)"
+  },
+  {
+    "id": "b04",
+    "greek": "κε",
+    "glyphs": ["κ", "ε"],
+    "letters": ["kappa", "epsilon"],
+    "minPort": 1,
+    "phonemes": "/k/ + /e/",
+    "guide": "keh",
+    "hint": "k (king) + e (met)"
+  },
+  {
+    "id": "b05",
+    "greek": "τι",
+    "glyphs": ["τ", "ι"],
+    "letters": ["tau", "iota"],
+    "minPort": 1,
+    "phonemes": "/t/ + /i/",
+    "guide": "tee",
+    "hint": "t (top) + i (machine)"
+  },
+  {
+    "id": "b06",
+    "greek": "κο",
+    "glyphs": ["κ", "ο"],
+    "letters": ["kappa", "omicron"],
+    "minPort": 1,
+    "phonemes": "/k/ + /o/",
+    "guide": "koh",
+    "hint": "k (king) + o (obey)"
+  },
+  {
+    "id": "b07",
+    "greek": "τε",
+    "glyphs": ["τ", "ε"],
+    "letters": ["tau", "epsilon"],
+    "minPort": 1,
+    "phonemes": "/t/ + /e/",
+    "guide": "teh",
+    "hint": "t (top) + e (met)"
+  },
+  {
+    "id": "b08",
+    "greek": "κατ",
+    "glyphs": ["κ", "α", "τ"],
+    "letters": ["kappa", "alpha", "tau"],
+    "minPort": 1,
+    "phonemes": "/k/ + /a/ + /t/",
+    "guide": "kaht",
+    "hint": "k (king) + a (father) + t (top)"
+  },
+  {
+    "id": "b09",
+    "greek": "τοκ",
+    "glyphs": ["τ", "ο", "κ"],
+    "letters": ["tau", "omicron", "kappa"],
+    "minPort": 1,
+    "phonemes": "/t/ + /o/ + /k/",
+    "guide": "tohk",
+    "hint": "t (top) + o (obey) + k (king)"
+  },
+  {
+    "id": "b10",
+    "greek": "ετι",
+    "glyphs": ["ε", "τ", "ι"],
+    "letters": ["epsilon", "tau", "iota"],
+    "minPort": 1,
+    "phonemes": "/e/ + /t/ + /i/",
+    "guide": "EH-tee",
+    "hint": "e (met) + t (top) + i (machine)"
+  },
+  {
+    "id": "b11",
+    "greek": "νο",
+    "glyphs": ["ν", "ο"],
+    "letters": ["nu", "omicron"],
+    "minPort": 2,
+    "phonemes": "/n/ + /o/",
+    "guide": "noh",
+    "hint": "n (net) + o (obey)"
+  },
+  {
+    "id": "b12",
+    "greek": "ρε",
+    "glyphs": ["ρ", "ε"],
+    "letters": ["rho", "epsilon"],
+    "minPort": 2,
+    "phonemes": "/r/ + /e/",
+    "guide": "reh",
+    "hint": "r (tapped) + e (met)"
+  },
+  {
+    "id": "b13",
+    "greek": "βα",
+    "glyphs": ["β", "α"],
+    "letters": ["beta", "alpha"],
+    "minPort": 2,
+    "phonemes": "/b/ + /a/",
+    "guide": "bah",
+    "hint": "b (boy) + a (father)"
+  },
+  {
+    "id": "b14",
+    "greek": "νη",
+    "glyphs": ["ν", "η"],
+    "letters": ["nu", "eta"],
+    "minPort": 2,
+    "phonemes": "/n/ + /eː/",
+    "guide": "nay",
+    "hint": "n (net) + long e (hey)"
+  },
+  {
+    "id": "b15",
+    "greek": "χα",
+    "glyphs": ["χ", "α"],
+    "letters": ["chi", "alpha"],
+    "minPort": 2,
+    "phonemes": "/x/ + /a/",
+    "guide": "khah",
+    "hint": "ch (loch) + a (father)"
+  },
+  {
+    "id": "b16",
+    "greek": "ρι",
+    "glyphs": ["ρ", "ι"],
+    "letters": ["rho", "iota"],
+    "minPort": 2,
+    "phonemes": "/r/ + /i/",
+    "guide": "ree",
+    "hint": "r (tapped) + i (machine)"
+  },
+  {
+    "id": "b17",
+    "greek": "εν",
+    "glyphs": ["ε", "ν"],
+    "letters": ["epsilon", "nu"],
+    "minPort": 2,
+    "phonemes": "/e/ + /n/",
+    "guide": "ehn",
+    "hint": "e (met) + n (net)"
+  },
+  {
+    "id": "b18",
+    "greek": "βορ",
+    "glyphs": ["β", "ο", "ρ"],
+    "letters": ["beta", "omicron", "rho"],
+    "minPort": 2,
+    "phonemes": "/b/ + /o/ + /r/",
+    "guide": "bohr",
+    "hint": "b (boy) + o (obey) + r (tapped)"
+  },
+  {
+    "id": "b19",
+    "greek": "χον",
+    "glyphs": ["χ", "ο", "ν"],
+    "letters": ["chi", "omicron", "nu"],
+    "minPort": 2,
+    "phonemes": "/x/ + /o/ + /n/",
+    "guide": "khohn",
+    "hint": "ch (loch) + o (obey) + n (net)"
+  },
+  {
+    "id": "b20",
+    "greek": "νερ",
+    "glyphs": ["ν", "ε", "ρ"],
+    "letters": ["nu", "epsilon", "rho"],
+    "minPort": 2,
+    "phonemes": "/n/ + /e/ + /r/",
+    "guide": "nehr",
+    "hint": "n (net) + e (met) + r (tapped)"
+  },
+  {
+    "id": "b21",
+    "greek": "μας",
+    "glyphs": ["μ", "α", "ς"],
+    "letters": ["mu", "alpha", "sigma"],
+    "minPort": 3,
+    "phonemes": "/m/ + /a/ + /s/",
+    "guide": "mahs",
+    "hint": "m (mother) + a (father) + final s (sun)"
+  },
+  {
+    "id": "b22",
+    "greek": "πας",
+    "glyphs": ["π", "α", "ς"],
+    "letters": ["pi", "alpha", "sigma"],
+    "minPort": 3,
+    "phonemes": "/p/ + /a/ + /s/",
+    "guide": "pahs",
+    "hint": "p (pen) + a (father) + final s (sun)"
+  },
+  {
+    "id": "b23",
+    "greek": "δος",
+    "glyphs": ["δ", "ο", "ς"],
+    "letters": ["delta", "omicron", "sigma"],
+    "minPort": 3,
+    "phonemes": "/d/ + /o/ + /s/",
+    "guide": "dohs",
+    "hint": "d (door) + o (obey) + final s (sun)"
+  },
+  {
+    "id": "b24",
+    "greek": "λας",
+    "glyphs": ["λ", "α", "ς"],
+    "letters": ["lambda", "alpha", "sigma"],
+    "minPort": 3,
+    "phonemes": "/l/ + /a/ + /s/",
+    "guide": "lahs",
+    "hint": "l (lamp) + a (father) + final s (sun)"
+  },
+  {
+    "id": "b25",
+    "greek": "σος",
+    "glyphs": ["σ", "ο", "ς"],
+    "letters": ["sigma", "omicron", "sigma"],
+    "minPort": 3,
+    "phonemes": "/s/ + /o/ + /s/",
+    "guide": "sohs",
+    "hint": "medial s (sun) + o (obey) + final s (sun)"
+  },
+  {
+    "id": "b26",
+    "greek": "λα",
+    "glyphs": ["λ", "α"],
+    "letters": ["lambda", "alpha"],
+    "minPort": 3,
+    "phonemes": "/l/ + /a/",
+    "guide": "lah",
+    "hint": "l (lamp) + a (father)"
+  },
+  {
+    "id": "b27",
+    "greek": "με",
+    "glyphs": ["μ", "ε"],
+    "letters": ["mu", "epsilon"],
+    "minPort": 3,
+    "phonemes": "/m/ + /e/",
+    "guide": "meh",
+    "hint": "m (mother) + e (met)"
+  },
+  {
+    "id": "b28",
+    "greek": "δε",
+    "glyphs": ["δ", "ε"],
+    "letters": ["delta", "epsilon"],
+    "minPort": 3,
+    "phonemes": "/d/ + /e/",
+    "guide": "deh",
+    "hint": "d (door) + e (met)"
+  },
+  {
+    "id": "b29",
+    "greek": "σα",
+    "glyphs": ["σ", "α"],
+    "letters": ["sigma", "alpha"],
+    "minPort": 3,
+    "phonemes": "/s/ + /a/",
+    "guide": "sah",
+    "hint": "s (sun) + a (father)"
+  },
+  {
+    "id": "b30",
+    "greek": "προ",
+    "glyphs": ["π", "ρ", "ο"],
+    "letters": ["pi", "rho", "omicron"],
+    "minPort": 3,
+    "phonemes": "/p/ + /r/ + /o/",
+    "guide": "proh",
+    "hint": "p (pen) + r (tapped) + o (obey)"
+  },
+  {
+    "id": "b31",
+    "greek": "γαρ",
+    "glyphs": ["γ", "α", "ρ"],
+    "letters": ["gamma", "alpha", "rho"],
+    "minPort": 4,
+    "phonemes": "/g/ + /a/ + /r/",
+    "guide": "gahr",
+    "hint": "hard g (go) + a (father) + r (tapped)"
+  },
+  {
+    "id": "b32",
+    "greek": "θε",
+    "glyphs": ["θ", "ε"],
+    "letters": ["theta", "epsilon"],
+    "minPort": 4,
+    "phonemes": "/θ/ + /e/",
+    "guide": "theh",
+    "hint": "th (thin) + e (met)"
+  },
+  {
+    "id": "b33",
+    "greek": "φως",
+    "glyphs": ["φ", "ω", "ς"],
+    "letters": ["phi", "omega", "sigma"],
+    "minPort": 4,
+    "phonemes": "/f/ + /oː/ + /s/",
+    "guide": "fohs",
+    "hint": "f (photo) + long o (more) + final s (sun)"
+  },
+  {
+    "id": "b34",
+    "greek": "νυν",
+    "glyphs": ["ν", "υ", "ν"],
+    "letters": ["nu", "upsilon", "nu"],
+    "minPort": 4,
+    "phonemes": "/n/ + /y/ + /n/",
+    "guide": "nün",
+    "hint": "n (net) + rounded u (French tu) + n (net)"
+  },
+  {
+    "id": "b35",
+    "greek": "γη",
+    "glyphs": ["γ", "η"],
+    "letters": ["gamma", "eta"],
+    "minPort": 4,
+    "phonemes": "/g/ + /eː/",
+    "guide": "gay",
+    "hint": "hard g (go) + long e (hey)"
+  },
+  {
+    "id": "b36",
+    "greek": "συν",
+    "glyphs": ["σ", "υ", "ν"],
+    "letters": ["sigma", "upsilon", "nu"],
+    "minPort": 4,
+    "phonemes": "/s/ + /y/ + /n/",
+    "guide": "sün",
+    "hint": "s (sun) + rounded u (French tu) + n (net)"
+  },
+  {
+    "id": "b37",
+    "greek": "θο",
+    "glyphs": ["θ", "ο"],
+    "letters": ["theta", "omicron"],
+    "minPort": 4,
+    "phonemes": "/θ/ + /o/",
+    "guide": "thoh",
+    "hint": "th (thin) + o (obey)"
+  },
+  {
+    "id": "b38",
+    "greek": "φω",
+    "glyphs": ["φ", "ω"],
+    "letters": ["phi", "omega"],
+    "minPort": 4,
+    "phonemes": "/f/ + /oː/",
+    "guide": "foh",
+    "hint": "f (photo) + long o (more)"
+  },
+  {
+    "id": "b39",
+    "greek": "λογ",
+    "glyphs": ["λ", "ο", "γ"],
+    "letters": ["lambda", "omicron", "gamma"],
+    "minPort": 4,
+    "phonemes": "/l/ + /o/ + /g/",
+    "guide": "lohg",
+    "hint": "l (lamp) + o (obey) + hard g (go)"
+  },
+  {
+    "id": "b40",
+    "greek": "θυς",
+    "glyphs": ["θ", "υ", "ς"],
+    "letters": ["theta", "upsilon", "sigma"],
+    "minPort": 4,
+    "phonemes": "/θ/ + /y/ + /s/",
+    "guide": "thüs",
+    "hint": "th (thin) + rounded u (French tu) + final s (sun)"
+  },
+  {
+    "id": "b41",
+    "greek": "ζω",
+    "glyphs": ["ζ", "ω"],
+    "letters": ["zeta", "omega"],
+    "minPort": 5,
+    "phonemes": "/dz/ + /oː/",
+    "guide": "dzoh",
+    "hint": "dz (adze) + long o (more)"
+  },
+  {
+    "id": "b42",
+    "greek": "εξ",
+    "glyphs": ["ε", "ξ"],
+    "letters": ["epsilon", "xi"],
+    "minPort": 5,
+    "phonemes": "/e/ + /ks/",
+    "guide": "ehks",
+    "hint": "e (met) + ks (box)"
+  },
+  {
+    "id": "b43",
+    "greek": "ψυ",
+    "glyphs": ["ψ", "υ"],
+    "letters": ["psi", "upsilon"],
+    "minPort": 5,
+    "phonemes": "/ps/ + /y/",
+    "guide": "psü",
+    "hint": "ps (lapse) + rounded u (French tu)"
+  },
+  {
+    "id": "b44",
+    "greek": "ζα",
+    "glyphs": ["ζ", "α"],
+    "letters": ["zeta", "alpha"],
+    "minPort": 5,
+    "phonemes": "/dz/ + /a/",
+    "guide": "dzah",
+    "hint": "dz (adze) + a (father)"
+  },
+  {
+    "id": "b45",
+    "greek": "ξο",
+    "glyphs": ["ξ", "ο"],
+    "letters": ["xi", "omicron"],
+    "minPort": 5,
+    "phonemes": "/ks/ + /o/",
+    "guide": "ksoh",
+    "hint": "ks (box) + o (obey)"
+  },
+  {
+    "id": "b46",
+    "greek": "ψα",
+    "glyphs": ["ψ", "α"],
+    "letters": ["psi", "alpha"],
+    "minPort": 5,
+    "phonemes": "/ps/ + /a/",
+    "guide": "psah",
+    "hint": "ps (lapse) + a (father)"
+  },
+  {
+    "id": "b47",
+    "greek": "ξεν",
+    "glyphs": ["ξ", "ε", "ν"],
+    "letters": ["xi", "epsilon", "nu"],
+    "minPort": 5,
+    "phonemes": "/ks/ + /e/ + /n/",
+    "guide": "ksehn",
+    "hint": "ks (box) + e (met) + n (net)"
+  },
+  {
+    "id": "b48",
+    "greek": "ζης",
+    "glyphs": ["ζ", "η", "ς"],
+    "letters": ["zeta", "eta", "sigma"],
+    "minPort": 5,
+    "phonemes": "/dz/ + /eː/ + /s/",
+    "guide": "dzays",
+    "hint": "dz (adze) + long e (hey) + final s (sun)"
+  }
+]

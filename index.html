@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Stathmos — Classical &amp; Biblical Greek Alphabet Trainer</title>
+  <meta name="description" content="Master the Classical and Koine Greek alphabet across five Aegean ports with sound-first drills, paired-to-split mastery, and offline spaced repetition.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Gentium+Plus:ital,wght@0,400;0,700;1,400&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="./css/styles.css">
+</head>
+<body>
+  <header class="app-header">
+    <div class="header-inner">
+      <a class="brand" href="#map" id="brand-home" aria-label="Stathmos Home">
+        <span class="brand-greek greek-serif">ΣΤΑΘΜΟΣ</span>
+        <span class="brand-sub">Stathmos · Greek</span>
+      </a>
+
+      <nav class="main-nav" aria-label="Primary">
+        <button type="button" class="nav-tab active" data-view="map">Map</button>
+        <button type="button" class="nav-tab" data-view="study">Study</button>
+        <button type="button" class="nav-tab" data-view="blending">Blending</button>
+        <button type="button" class="nav-tab" data-view="settings">Settings</button>
+      </nav>
+
+      <div class="profile-switcher" role="group" aria-label="Switch learner profile">
+        <button type="button" class="profile-pill" data-profile="jason">Jason</button>
+        <button type="button" class="profile-pill" data-profile="serene">Serene</button>
+      </div>
+    </div>
+  </header>
+
+  <main id="app-main" class="app-main" tabindex="-1"></main>
+
+  <footer class="app-footer">
+    <span>The Aegean Voyage · Classical &amp; Koine Greek</span>
+    <span>Local offline storage · <kbd>Space</kbd> reveal/play · <kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> grade</span>
+  </footer>
+
+  <div id="toast-region" class="toast-region" aria-live="polite" aria-atomic="true"></div>
+  <div id="modal-root" class="modal-root" hidden></div>
+
+  <script type="module" src="./js/app.js"></script>
+</body>
+</html>

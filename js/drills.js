@@ -1,0 +1,802 @@
+/**
+ * Stathmos — Exercise Modes & Interactive Blending Board
+ * Pure selection helpers + accessible, touch- and keyboard-friendly DOM renderers.
+ */
+
+import { formatInterval, getLetterMissCount, previewIntervals } from "./srs.js";
+
+export const DRILL_MODES = [
+  { id: "auto", label: "Auto-Rotate", shortLabel: "Auto" },
+  { id: "sound-out", label: "Sound-Out", shortLabel: "Sound-Out" },
+  { id: "dictation", label: "Dictation Tile", shortLabel: "Dictation" },
+  { id: "case-match", label: "Case Match", shortLabel: "Case Match" }
+];
+
+const ROTATION_ORDER = ["sound-out", "dictation", "case-match"];
+
+export function pickExerciseMode(card, selectedMode = "auto", cardIndex = 0) {
+  if (selectedMode && selectedMode !== "auto") {
+    return selectedMode;
+  }
+  if (!card || card.state === "new") {
+    return "sound-out";
+  }
+  const idx = Math.abs((card.reps || 0) + cardIndex) % ROTATION_ORDER.length;
+  return ROTATION_ORDER[idx];
+}
+
+export function getGlyphForForm(letter, form) {
+  if (form === "upper") return letter.upper;
+  if (form === "lower") return letter.lower;
+  if (form === "final") return letter.final || letter.lower;
+  return letter.final ? `${letter.upper} ${letter.lower} ${letter.final}` : `${letter.upper} ${letter.lower}`;
+}
+
+export function getFormLabel(form) {
+  if (form === "upper") return "Majuscule";
+  if (form === "lower") return "Minuscule";
+  if (form === "final") return "Final Form";
+  return "Paired Forms";
+}
+
+function shuffle(arr, rng = Math.random) {
+  const copy = [...arr];
+  for (let i = copy.length - 1; i > 0; i -= 1) {
+    const j = Math.floor(rng() * (i + 1));
+    [copy[i], copy[j]] = [copy[j], copy[i]];
+  }
+  return copy;
+}
+
+export function selectDistractors(targetLetter, poolLetters, cards = {}, count = 5, rng = Math.random) {
+  const candidates = poolLetters.filter((l) => l.id !== targetLetter.id);
+  const lookalikeSet = new Set(targetLetter.lookalikes || []);
+
+  const weighted = candidates.map((letter) => {
+    let weight = 1;
+    if (lookalikeSet.has(letter.id)) weight += 5;
+    weight += 2 * getLetterMissCount(cards, letter);
+    return { letter, weight };
+  });
+
+  const picked = [];
+  const remaining = [...weighted];
+
+  while (picked.length < count && remaining.length > 0) {
+    const totalWeight = remaining.reduce((sum, item) => sum + item.weight, 0);
+    let roll = rng() * totalWeight;
+    let chosenIdx = remaining.length - 1;
+    for (let i = 0; i < remaining.length; i += 1) {
+      roll -= remaining[i].weight;
+      if (roll <= 0) {
+        chosenIdx = i;
+        break;
+      }
+    }
+    picked.push(remaining[chosenIdx].letter);
+    remaining.splice(chosenIdx, 1);
+  }
+
+  return picked;
+}
+
+function el(tag, className = "", attrs = {}) {
+  const node = document.createElement(tag);
+  if (className) node.className = className;
+  for (const [k, v] of Object.entries(attrs)) {
+    if (v === null || v === undefined || v === false) continue;
+    if (k === "text") node.textContent = v;
+    else if (k === "html") node.innerHTML = v;
+    else if (k.startsWith("on") && typeof v === "function") node.addEventListener(k.slice(2).toLowerCase(), v);
+    else node.setAttribute(k, v === true ? "" : String(v));
+  }
+  return node;
+}
+
+function buildCueBlock(letter, showLetterNames, { showNote = true } = {}) {
+  const wrap = el("div", "drill-cue-block");
+  wrap.appendChild(el("div", "phoneme-hero", { text: letter.phoneme }));
+  wrap.appendChild(el("div", "cue-english", { text: letter.cue }));
+  if (showLetterNames) {
+    wrap.appendChild(el("div", "letter-name-tag", { text: letter.name }));
+  }
+  if (showNote && letter.note) {
+    wrap.appendChild(el("p", "cue-note", { text: letter.note }));
+  }
+  return wrap;
+}
+
+function buildMissingAudioBadge(letter) {
+  return el("div", "audio-fallback-badge", {
+    role: "status",
+    text: `Audio clip missing (assets/audio/${letter.audioFile}) — showing phoneme cue`
+  });
+}
+
+function buildGradingRow(card, onGrade) {
+  const intervals = previewIntervals(card);
+  const row = el("div", "grade-row");
+
+  const buttons = [
+    { grade: "again", label: "Again", key: "1", sub: formatInterval(intervals.again), cls: "grade-again" },
+    { grade: "hard", label: "Hard", key: "2", sub: formatInterval(intervals.hard), cls: "grade-hard" },
+    { grade: "good", label: "Good", key: "3", sub: formatInterval(intervals.good), cls: "grade-good" }
+  ];
+
+  for (const b of buttons) {
+    const btn = el("button", `btn grade-btn ${b.cls}`, {
+      type: "button",
+      "data-grade": b.grade,
+      onClick: () => onGrade(b.grade)
+    });
+    btn.appendChild(el("span", "grade-label", { text: b.label }));
+    btn.appendChild(el("span", "grade-sub", { text: `${b.sub}  [${b.key}]` }));
+    row.appendChild(btn);
+  }
+  return row;
+}
+
+/**
+ * Mode 1: Sound-Out (Letter -> Phoneme)
+ * Returns { handleKey(event) } so app.js can route keyboard shortcuts cleanly.
+ */
+export function renderSoundOutDrill(container, { card, letter, settings, audio, portName, onGrade }) {
+  container.innerHTML = "";
+  let revealed = false;
+
+  const stage = el("section", "drill-card drill-sound-out");
+
+  const meta = el("div", "drill-meta");
+  meta.appendChild(el("span", "badge badge-mode", { text: "Sound-Out" }));
+  meta.appendChild(el("span", "badge badge-form", { text: getFormLabel(card.form) }));
+  meta.appendChild(el("span", "badge badge-port", { text: portName }));
+  if (card.state === "new") {
+    meta.appendChild(el("span", "badge badge-new", { text: "New Letter" }));
+  } else if (card.intervalDays > 0) {
+    meta.appendChild(el("span", "badge badge-interval", { text: `Interval: ${formatInterval(card.intervalDays)}` }));
+  }
+  stage.appendChild(meta);
+
+  stage.appendChild(el("p", "drill-prompt", { text: "Say the sound aloud, then reveal and grade yourself." }));
+
+  const glyphWrap = el("div", `glyph-display ${card.form === "paired" ? "glyph-paired" : "glyph-single"}`);
+  glyphWrap.appendChild(el("span", "greek-glyph", { text: getGlyphForForm(letter, card.form) }));
+  stage.appendChild(glyphWrap);
+
+  const revealArea = el("div", "drill-reveal-area");
+  const actionArea = el("div", "drill-action-area");
+
+  const doReveal = async () => {
+    if (revealed) {
+      await audio.playLetter(letter);
+      return;
+    }
+    revealed = true;
+    revealArea.innerHTML = "";
+    revealArea.appendChild(buildCueBlock(letter, settings.showLetterNames));
+
+    const replayBtn = el("button", "btn btn-secondary btn-replay", {
+      type: "button",
+      text: "Replay Sound  [R]"
+    });
+    const fallbackSlot = el("div", "fallback-slot");
+
+    const triggerAudio = async () => {
+      const res = await audio.playLetter(letter);
+      fallbackSlot.innerHTML = "";
+      if (!res.ok) {
+        fallbackSlot.appendChild(buildMissingAudioBadge(letter));
+      }
+    };
+    replayBtn.addEventListener("click", triggerAudio);
+
+    revealArea.appendChild(replayBtn);
+    revealArea.appendChild(fallbackSlot);
+
+    actionArea.innerHTML = "";
+    actionArea.appendChild(buildGradingRow(card, onGrade));
+
+    await triggerAudio();
+  };
+
+  const revealBtn = el("button", "btn btn-primary btn-reveal-main", {
+    type: "button",
+    text: "Reveal / Play Audio  [Space]",
+    onClick: doReveal
+  });
+  actionArea.appendChild(revealBtn);
+
+  stage.appendChild(revealArea);
+  stage.appendChild(actionArea);
+  container.appendChild(stage);
+
+  return {
+    handleKey(e) {
+      if (e.code === "Space") {
+        e.preventDefault();
+        doReveal();
+        return true;
+      }
+      if ((e.key === "r" || e.key === "R") && revealed) {
+        e.preventDefault();
+        audio.playLetter(letter);
+        return true;
+      }
+      if (revealed) {
+        if (e.key === "1") { e.preventDefault(); onGrade("again"); return true; }
+        if (e.key === "2") { e.preventDefault(); onGrade("hard"); return true; }
+        if (e.key === "3") { e.preventDefault(); onGrade("good"); return true; }
+      }
+      return false;
+    }
+  };
+}
+
+/**
+ * Mode 2: Dictation Tile (Phoneme -> Letter)
+ */
+export function renderDictationDrill(container, { card, letter, allLetters, cards, settings, audio, portName, onGrade }) {
+  container.innerHTML = "";
+  let resolved = false;
+  let missedOnce = false;
+  let cueShown = false;
+
+  const tileCount = allLetters.length >= 6 ? 6 : Math.max(4, allLetters.length);
+  const distractors = selectDistractors(letter, allLetters, cards, tileCount - 1);
+  const options = shuffle([letter, ...distractors]);
+
+  const stage = el("section", "drill-card drill-dictation");
+
+  const meta = el("div", "drill-meta");
+  meta.appendChild(el("span", "badge badge-mode", { text: "Dictation Tile" }));
+  meta.appendChild(el("span", "badge badge-form", { text: getFormLabel(card.form) }));
+  meta.appendChild(el("span", "badge badge-port", { text: portName }));
+  stage.appendChild(meta);
+
+  stage.appendChild(el("p", "drill-prompt", { text: "Listen to the sound and pick the matching Greek letter." }));
+
+  const audioControls = el("div", "dictation-audio-bar");
+  const playBtn = el("button", "btn btn-primary btn-audio-hero", {
+    type: "button",
+    text: "Play / Replay Sound  [Space]"
+  });
+  const cueToggleBtn = el("button", "btn btn-ghost btn-sm", {
+    type: "button",
+    text: "Show Cue"
+  });
+  audioControls.appendChild(playBtn);
+  audioControls.appendChild(cueToggleBtn);
+  stage.appendChild(audioControls);
+
+  const cueSlot = el("div", "dictation-cue-slot");
+  stage.appendChild(cueSlot);
+
+  const renderCue = (missingAudio = false) => {
+    cueSlot.innerHTML = "";
+    if (missingAudio) {
+      cueSlot.appendChild(buildMissingAudioBadge(letter));
+    }
+    cueSlot.appendChild(buildCueBlock(letter, false, { showNote: false }));
+    cueShown = true;
+    cueToggleBtn.hidden = true;
+  };
+
+  cueToggleBtn.addEventListener("click", () => renderCue(false));
+
+  const tryPlay = async () => {
+    const res = await audio.playLetter(letter);
+    if (!res.ok) {
+      renderCue(res.reason === "missing" || res.reason === "unsupported");
+    }
+  };
+  playBtn.addEventListener("click", tryPlay);
+
+  const grid = el("div", `tile-grid tile-grid-${options.length >= 6 ? "6" : "4"}`);
+  const tileButtons = new Map();
+  const feedbackSlot = el("div", "drill-feedback-slot");
+
+  const choose = (optLetter) => {
+    if (resolved) return;
+    const btn = tileButtons.get(optLetter.id);
+
+    if (optLetter.id === letter.id) {
+      resolved = true;
+      btn.classList.add("tile-correct");
+      for (const b of tileButtons.values()) b.disabled = true;
+
+      if (!missedOnce) {
+        feedbackSlot.innerHTML = "";
+        const msg = el("div", "feedback-banner feedback-good");
+        msg.appendChild(el("strong", "", { text: `Exact match: ${letter.phoneme}` }));
+        if (settings.showLetterNames) {
+          msg.appendChild(el("span", "", { text: ` (${letter.name})` }));
+        }
+        feedbackSlot.appendChild(msg);
+        setTimeout(() => onGrade("good"), 650);
+      } else {
+        onGrade("again");
+      }
+    } else {
+      missedOnce = true;
+      resolved = true;
+      btn.classList.add("tile-wrong");
+      const correctBtn = tileButtons.get(letter.id);
+      if (correctBtn) correctBtn.classList.add("tile-reveal-correct");
+      for (const b of tileButtons.values()) b.disabled = true;
+
+      feedbackSlot.innerHTML = "";
+      const banner = el("div", "feedback-banner feedback-miss");
+      banner.appendChild(el("div", "", {
+        html: `Not quite — that sound is <strong>${getGlyphForForm(letter, card.form)}</strong> (${letter.phoneme} ${letter.cue})${settings.showLetterNames ? ` · ${letter.name}` : ""}.`
+      }));
+      const contBtn = el("button", "btn btn-terracotta", {
+        type: "button",
+        text: "Continue (Re-queue)  [Enter]",
+        onClick: () => onGrade("again")
+      });
+      feedbackSlot.appendChild(banner);
+      feedbackSlot.appendChild(contBtn);
+    }
+  };
+
+  options.forEach((optLetter, idx) => {
+    const tile = el("button", "choice-tile", {
+      type: "button",
+      "aria-label": `Option ${idx + 1}`,
+      onClick: () => choose(optLetter)
+    });
+    tile.appendChild(el("span", "tile-key", { text: String(idx + 1) }));
+    const glyphText = card.form === "paired"
+      ? `${optLetter.upper} ${optLetter.lower}`
+      : getGlyphForForm(optLetter, card.form);
+    tile.appendChild(el("span", `greek-glyph tile-glyph ${card.form === "paired" ? "tile-glyph-paired" : ""}`, { text: glyphText }));
+    tileButtons.set(optLetter.id, tile);
+    grid.appendChild(tile);
+  });
+
+  stage.appendChild(grid);
+  stage.appendChild(feedbackSlot);
+  container.appendChild(stage);
+
+  // Auto-play on mount (falls back cleanly to cue display if missing or blocked)
+  tryPlay();
+
+  return {
+    handleKey(e) {
+      if (e.code === "Space" || e.key === "r" || e.key === "R") {
+        e.preventDefault();
+        tryPlay();
+        return true;
+      }
+      if (!resolved && /^[1-6]$/.test(e.key)) {
+        const idx = Number(e.key) - 1;
+        if (options[idx]) {
+          e.preventDefault();
+          choose(options[idx]);
+          return true;
+        }
+      }
+      if (resolved && missedOnce && (e.key === "Enter" || e.code === "Space")) {
+        e.preventDefault();
+        onGrade("again");
+        return true;
+      }
+      return false;
+    }
+  };
+}
+
+/**
+ * Mode 3: Case Match (Majuscule <-> Minuscule)
+ * Pure visual wiring — no audio required.
+ */
+export function renderCaseMatchDrill(container, { card, letter, allLetters, cards, settings, portName, onGrade }) {
+  container.innerHTML = "";
+  let resolved = false;
+  let missedOnce = false;
+
+  // Determine prompt form and target opposite-case form
+  let promptForm;
+  let targetForm;
+  if (card.form === "upper") {
+    promptForm = "upper";
+    targetForm = letter.final ? (Math.random() < 0.35 ? "final" : "lower") : "lower";
+  } else if (card.form === "lower") {
+    promptForm = "lower";
+    targetForm = "upper";
+  } else if (card.form === "final") {
+    promptForm = "final";
+    targetForm = "upper";
+  } else {
+    if (Math.random() < 0.5) {
+      promptForm = "upper";
+      targetForm = "lower";
+    } else {
+      promptForm = "lower";
+      targetForm = "upper";
+    }
+  }
+
+  const promptText = promptForm === "upper"
+    ? "Select its matching lowercase (minuscule) partner."
+    : promptForm === "final"
+      ? "Select the uppercase (majuscule) partner for this final form."
+      : "Select its matching uppercase (majuscule) partner.";
+
+  const distractors = selectDistractors(letter, allLetters, cards, 3);
+  const options = shuffle([letter, ...distractors]);
+
+  const stage = el("section", "drill-card drill-case-match");
+
+  const meta = el("div", "drill-meta");
+  meta.appendChild(el("span", "badge badge-mode", { text: "Case Match" }));
+  meta.appendChild(el("span", "badge badge-form", { text: `${getFormLabel(promptForm)} → ${getFormLabel(targetForm)}` }));
+  meta.appendChild(el("span", "badge badge-port", { text: portName }));
+  stage.appendChild(meta);
+
+  stage.appendChild(el("p", "drill-prompt", { text: promptText }));
+
+  const glyphWrap = el("div", "glyph-display glyph-single");
+  glyphWrap.appendChild(el("span", "greek-glyph", { text: getGlyphForForm(letter, promptForm) }));
+  stage.appendChild(glyphWrap);
+
+  const grid = el("div", "tile-grid tile-grid-4");
+  const tileButtons = new Map();
+  const feedbackSlot = el("div", "drill-feedback-slot");
+
+  const choose = (optLetter) => {
+    if (resolved) return;
+    const btn = tileButtons.get(optLetter.id);
+
+    if (optLetter.id === letter.id) {
+      resolved = true;
+      btn.classList.add("tile-correct");
+      for (const b of tileButtons.values()) b.disabled = true;
+
+      feedbackSlot.innerHTML = "";
+      const msg = el("div", "feedback-banner feedback-good");
+      msg.appendChild(el("strong", "", {
+        text: `${getGlyphForForm(letter, promptForm)} ↔ ${getGlyphForForm(letter, targetForm)}  (${letter.phoneme})`
+      }));
+      if (settings.showLetterNames) {
+        msg.appendChild(el("span", "", { text: ` · ${letter.name}` }));
+      }
+      feedbackSlot.appendChild(msg);
+      setTimeout(() => onGrade("good"), 650);
+    } else {
+      missedOnce = true;
+      resolved = true;
+      btn.classList.add("tile-wrong");
+      const correctBtn = tileButtons.get(letter.id);
+      if (correctBtn) correctBtn.classList.add("tile-reveal-correct");
+      for (const b of tileButtons.values()) b.disabled = true;
+
+      feedbackSlot.innerHTML = "";
+      const banner = el("div", "feedback-banner feedback-miss");
+      banner.appendChild(el("div", "", {
+        html: `Pair is <strong>${getGlyphForForm(letter, promptForm)} ↔ ${getGlyphForForm(letter, targetForm)}</strong> (${letter.phoneme})${settings.showLetterNames ? ` · ${letter.name}` : ""}.`
+      }));
+      const contBtn = el("button", "btn btn-terracotta", {
+        type: "button",
+        text: "Continue (Re-queue)  [Enter]",
+        onClick: () => onGrade("again")
+      });
+      feedbackSlot.appendChild(banner);
+      feedbackSlot.appendChild(contBtn);
+    }
+  };
+
+  options.forEach((optLetter, idx) => {
+    const tile = el("button", "choice-tile", {
+      type: "button",
+      "aria-label": `Option ${idx + 1}`,
+      onClick: () => choose(optLetter)
+    });
+    tile.appendChild(el("span", "tile-key", { text: String(idx + 1) }));
+    const glyph = targetForm === "upper"
+      ? optLetter.upper
+      : targetForm === "final" && optLetter.final
+        ? optLetter.final
+        : optLetter.lower;
+    tile.appendChild(el("span", "greek-glyph tile-glyph", { text: glyph }));
+    tileButtons.set(optLetter.id, tile);
+    grid.appendChild(tile);
+  });
+
+  stage.appendChild(grid);
+  stage.appendChild(feedbackSlot);
+  container.appendChild(stage);
+
+  return {
+    handleKey(e) {
+      if (!resolved && /^[1-4]$/.test(e.key)) {
+        const idx = Number(e.key) - 1;
+        if (options[idx]) {
+          e.preventDefault();
+          choose(options[idx]);
+          return true;
+        }
+      }
+      if (resolved && missedOnce && (e.key === "Enter" || e.code === "Space")) {
+        e.preventDefault();
+        onGrade("again");
+        return true;
+      }
+      return false;
+    }
+  };
+}
+
+/**
+ * Mode 4: Blending Board (Continuous Decoding)
+ */
+export function renderBlendingBoard(container, { blends, unlockedPorts, lettersById, audio, onReturnToMap }) {
+  container.innerHTML = "";
+
+  const available = blends.filter((b) => unlockedPorts.includes(b.minPort));
+  if (unlockedPorts.length < 2 || available.length === 0) {
+    const locked = el("section", "card empty-state-card");
+    locked.appendChild(el("h2", "", { text: "Blending Board Unlocks at Port 2" }));
+    locked.appendChild(el("p", "", {
+      text: "Complete at least one successful Paired review for every letter in Athens (Port 1) to unlock Corinth and open the continuous decoding board. You can also toggle Unlock All Ports in Settings."
+    }));
+    locked.appendChild(el("button", "btn btn-primary", {
+      type: "button",
+      text: "Return to Harbor Map",
+      onClick: onReturnToMap
+    }));
+    container.appendChild(locked);
+    return { handleKey: () => false };
+  }
+
+  let lengthFilter = "all"; // all | 2 | 3
+  let portFilter = "all";   // all | 1..5
+  let index = 0;
+  let blendValue = 0; // 0 = separated, 100 = blended
+  let hintOpen = false;
+  let filteredList = [...available];
+
+  const wrap = el("section", "blending-view");
+
+  const header = el("div", "view-header-row");
+  const titleGroup = el("div");
+  titleGroup.appendChild(el("h1", "view-title", { text: "Blending Board" }));
+  titleGroup.appendChild(el("p", "view-subtitle", {
+    text: "Tap each letter to hear its sound, slide the tiles together left-to-right, and sound out the syllable before checking the hint."
+  }));
+  header.appendChild(titleGroup);
+  wrap.appendChild(header);
+
+  const filterBar = el("div", "blend-filters");
+  const lengthGroup = el("div", "pill-group");
+  const portSelect = el("select", "select-input", { "aria-label": "Filter by port" });
+  portSelect.appendChild(el("option", "", { value: "all", text: "All Unlocked Ports" }));
+  for (const p of unlockedPorts) {
+    portSelect.appendChild(el("option", "", { value: String(p), text: `Port ${p} only` }));
+  }
+
+  const lengthBtns = {};
+  for (const [val, label] of [["all", "All"], ["2", "2 Letters"], ["3", "3 Letters"]]) {
+    const btn = el("button", "pill-btn", {
+      type: "button",
+      text: label,
+      onClick: () => {
+        lengthFilter = val;
+        index = 0;
+        applyFilters();
+      }
+    });
+    lengthBtns[val] = btn;
+    lengthGroup.appendChild(btn);
+  }
+  portSelect.addEventListener("change", () => {
+    portFilter = portSelect.value;
+    index = 0;
+    applyFilters();
+  });
+
+  filterBar.appendChild(lengthGroup);
+  filterBar.appendChild(portSelect);
+  wrap.appendChild(filterBar);
+
+  const boardCard = el("div", "card blending-card");
+  wrap.appendChild(boardCard);
+  container.appendChild(wrap);
+
+  function applyFilters() {
+    for (const [val, btn] of Object.entries(lengthBtns)) {
+      btn.classList.toggle("active", val === lengthFilter);
+    }
+    filteredList = available.filter((b) => {
+      if (lengthFilter !== "all" && b.glyphs.length !== Number(lengthFilter)) return false;
+      if (portFilter !== "all" && b.minPort !== Number(portFilter)) return false;
+      return true;
+    });
+    if (index >= filteredList.length) index = 0;
+    hintOpen = false;
+    blendValue = 0;
+    renderCurrent();
+  }
+
+  function renderCurrent() {
+    boardCard.innerHTML = "";
+    if (filteredList.length === 0) {
+      boardCard.appendChild(el("p", "muted-text", { text: "No syllables match this filter yet. Try another port or length." }));
+      return;
+    }
+
+    const item = filteredList[index];
+    const topRow = el("div", "drill-meta");
+    topRow.appendChild(el("span", "badge badge-port", { text: `Port ${item.minPort}` }));
+    topRow.appendChild(el("span", "badge badge-form", { text: `${item.glyphs.length} Letters` }));
+    topRow.appendChild(el("span", "badge badge-interval", { text: `${index + 1} / ${filteredList.length}` }));
+    boardCard.appendChild(topRow);
+
+    const tileStage = el("div", "blend-stage");
+    const tileTrack = el("div", "blend-track");
+    const updateGap = () => {
+      const gapPx = Math.round(44 - (blendValue / 100) * 42);
+      tileTrack.style.setProperty("--blend-gap", `${gapPx}px`);
+      const merged = blendValue >= 75;
+      tileTrack.classList.toggle("is-blended", merged);
+      toggleBtn.textContent = merged ? "Separate Tiles  [Space]" : "Blend Together  [Space]";
+    };
+
+    const letterFeedback = el("div", "blend-letter-readout", {
+      text: "Tap any tile to hear its phoneme"
+    });
+
+    item.glyphs.forEach((glyph, i) => {
+      const letterId = item.letters[i];
+      const letterObj = lettersById[letterId];
+      const tile = el("button", "blend-tile", {
+        type: "button",
+        onClick: async () => {
+          tile.classList.remove("tile-pulse");
+          void tile.offsetWidth;
+          tile.classList.add("tile-pulse");
+          if (letterObj) {
+            const res = await audio.playLetter(letterObj);
+            letterFeedback.textContent = res.ok
+              ? `${glyph}  →  ${letterObj.phoneme}`
+              : `${glyph}  →  ${letterObj.phoneme} (${letterObj.cue}) — audio missing`;
+          }
+        }
+      });
+      tile.appendChild(el("span", "greek-glyph", { text: glyph }));
+      if (letterId === "sigma" && glyph === "ς") {
+        tile.appendChild(el("span", "blend-tile-tag", { text: "final" }));
+      }
+      tileTrack.appendChild(tile);
+    });
+
+    tileStage.appendChild(tileTrack);
+    boardCard.appendChild(tileStage);
+    boardCard.appendChild(letterFeedback);
+
+    // Slider & Blend/Separate button
+    const sliderRow = el("div", "blend-slider-row");
+    sliderRow.appendChild(el("span", "slider-end", { text: "Apart" }));
+    const slider = el("input", "blend-slider", {
+      type: "range",
+      min: "0",
+      max: "100",
+      value: String(blendValue),
+      "aria-label": "Slide letters together to blend"
+    });
+    sliderRow.appendChild(slider);
+    sliderRow.appendChild(el("span", "slider-end", { text: "Blended" }));
+    boardCard.appendChild(sliderRow);
+
+    const toggleBtn = el("button", "btn btn-secondary", { type: "button" });
+    toggleBtn.addEventListener("click", () => {
+      blendValue = blendValue >= 75 ? 0 : 100;
+      slider.value = String(blendValue);
+      updateGap();
+    });
+    slider.addEventListener("input", () => {
+      blendValue = Number(slider.value);
+      updateGap();
+    });
+    updateGap();
+
+    // Pronunciation Hint
+    const hintSlot = el("div", "blend-hint-slot");
+    const revealHintBtn = el("button", "btn btn-primary", {
+      type: "button",
+      text: hintOpen ? "Hide Pronunciation Hint" : "Reveal Pronunciation Hint"
+    });
+    const renderHint = () => {
+      hintSlot.innerHTML = "";
+      if (hintOpen) {
+        const box = el("div", "blend-hint-box");
+        box.appendChild(el("div", "blend-guide", { text: item.guide }));
+        box.appendChild(el("div", "blend-phonemes", { text: item.phonemes }));
+        box.appendChild(el("div", "cue-note", { text: item.hint }));
+        hintSlot.appendChild(box);
+      }
+      revealHintBtn.textContent = hintOpen ? "Hide Pronunciation Hint" : "Reveal Pronunciation Hint";
+    };
+    revealHintBtn.addEventListener("click", () => {
+      hintOpen = !hintOpen;
+      renderHint();
+    });
+    renderHint();
+
+    const controlsRow = el("div", "blend-controls-row");
+    controlsRow.appendChild(toggleBtn);
+    controlsRow.appendChild(revealHintBtn);
+    boardCard.appendChild(controlsRow);
+    boardCard.appendChild(hintSlot);
+
+    // Navigation
+    const navRow = el("div", "blend-nav-row");
+    navRow.appendChild(el("button", "btn btn-ghost", {
+      type: "button",
+      text: "← Previous",
+      onClick: () => {
+        index = (index - 1 + filteredList.length) % filteredList.length;
+        hintOpen = false;
+        blendValue = 0;
+        renderCurrent();
+      }
+    }));
+    navRow.appendChild(el("button", "btn btn-ghost", {
+      type: "button",
+      text: "Shuffle",
+      onClick: () => {
+        filteredList = shuffle(filteredList);
+        index = 0;
+        hintOpen = false;
+        blendValue = 0;
+        renderCurrent();
+      }
+    }));
+    navRow.appendChild(el("button", "btn btn-ghost", {
+      type: "button",
+      text: "Next →",
+      onClick: () => {
+        index = (index + 1) % filteredList.length;
+        hintOpen = false;
+        blendValue = 0;
+        renderCurrent();
+      }
+    }));
+    boardCard.appendChild(navRow);
+  }
+
+  applyFilters();
+
+  return {
+    handleKey(e) {
+      if (filteredList.length === 0) return false;
+      if (e.code === "Space") {
+        e.preventDefault();
+        blendValue = blendValue >= 75 ? 0 : 100;
+        const slider = boardCard.querySelector(".blend-slider");
+        if (slider) {
+          slider.value = String(blendValue);
+          slider.dispatchEvent(new Event("input"));
+        }
+        return true;
+      }
+      if (e.key === "ArrowRight") {
+        e.preventDefault();
+        index = (index + 1) % filteredList.length;
+        hintOpen = false;
+        blendValue = 0;
+        renderCurrent();
+        return true;
+      }
+      if (e.key === "ArrowLeft") {
+        e.preventDefault();
+        index = (index - 1 + filteredList.length) % filteredList.length;
+        hintOpen = false;
+        blendValue = 0;
+        renderCurrent();
+        return true;
+      }
+      return false;
+    }
+  };
+}

@@ -1,0 +1,1167 @@
+/**
+ * Stathmos — Main Application Controller
+ * Manages app state, views (Map, Study, Blending, Settings), Harbor SVG map,
+ * modals, keyboard shortcuts, and profile persistence.
+ */
+
+import {
+  PORTS,
+  addDaysISO,
+  buildDailyQueue,
+  getLetterStatus,
+  getMasterySummary,
+  getPortProgress,
+  getTodayISO,
+  getUnlockedPorts,
+  reviewCard
+} from "./srs.js";
+import {
+  PROFILES,
+  downloadProfileJSON,
+  hasSeenWelcome,
+  importProfileJSON,
+  loadActiveProfileId,
+  loadProfile,
+  markWelcomeSeen,
+  resetProfile,
+  saveActiveProfileId,
+  saveProfile
+} from "./storage.js";
+import { createAudioManager } from "./audio.js";
+import {
+  DRILL_MODES,
+  pickExerciseMode,
+  renderBlendingBoard,
+  renderCaseMatchDrill,
+  renderDictationDrill,
+  renderSoundOutDrill
+} from "./drills.js";
+
+const SVG_NS = "http://www.w3.org/2000/svg";
+
+const state = {
+  letters: [],
+  lettersById: {},
+  blends: [],
+  activeProfileId: "jason",
+  profile: null,
+  currentView: "map", // map | study | blending | settings
+  selectedPortId: 1,
+  selectedDrillMode: "auto",
+  showWelcome: false,
+  session: null,
+  activeKeyHandler: null
+};
+
+const mainEl = document.getElementById("app-main");
+const toastEl = document.getElementById("toast-region");
+const modalRoot = document.getElementById("modal-root");
+
+const audio = createAudioManager({
+  onFallback(letter, reason) {
+    if (reason === "missing") {
+      showToast(`No clip found for ${letter.audioFile} — using phoneme cue ${letter.phoneme}.`, "warning");
+    } else if (reason === "autoplay") {
+      showToast("Tap Play Sound to hear the audio clip.", "warning");
+    }
+  }
+});
+
+function el(tag, className = "", attrs = {}) {
+  const node = document.createElement(tag);
+  if (className) node.className = className;
+  for (const [k, v] of Object.entries(attrs)) {
+    if (v === null || v === undefined || v === false) continue;
+    if (k === "text") node.textContent = v;
+    else if (k === "html") node.innerHTML = v;
+    else if (k.startsWith("on") && typeof v === "function") node.addEventListener(k.slice(2).toLowerCase(), v);
+    else node.setAttribute(k, v === true ? "" : String(v));
+  }
+  return node;
+}
+
+function svgEl(tag, attrs = {}) {
+  const node = document.createElementNS(SVG_NS, tag);
+  for (const [k, v] of Object.entries(attrs)) {
+    if (v !== null && v !== undefined) node.setAttribute(k, String(v));
+  }
+  return node;
+}
+
+function showToast(message, variant = "info") {
+  const toast = el("div", `toast ${variant === "warning" ? "toast-warning" : variant === "success" ? "toast-success" : ""}`, {
+    text: message
+  });
+  toastEl.appendChild(toast);
+  setTimeout(() => {
+    toast.style.opacity = "0";
+    toast.style.transition = "opacity 0.25s ease";
+    setTimeout(() => toast.remove(), 260);
+  }, 3400);
+}
+
+function persist() {
+  saveProfile(state.profile);
+}
+
+function syncHeaderUI() {
+  document.querySelectorAll(".nav-tab").forEach((btn) => {
+    btn.classList.toggle("active", btn.dataset.view === state.currentView);
+  });
+  document.querySelectorAll(".profile-pill").forEach((btn) => {
+    btn.classList.toggle("active", btn.dataset.profile === state.activeProfileId);
+  });
+}
+
+function switchProfile(profileId) {
+  if (profileId === state.activeProfileId && state.profile) {
+    state.showWelcome = false;
+    markWelcomeSeen();
+    render();
+    return;
+  }
+  audio.stop();
+  state.activeProfileId = profileId;
+  saveActiveProfileId(profileId);
+  state.profile = loadProfile(profileId, state.letters);
+  state.session = null;
+  state.showWelcome = false;
+  markWelcomeSeen();
+
+  const unlocked = getUnlockedPorts(state.profile.cards, state.letters, state.profile.settings);
+  if (!unlocked.includes(state.selectedPortId)) {
+    state.selectedPortId = unlocked[unlocked.length - 1] || 1;
+  }
+
+  showToast(`Switched to ${state.profile.displayName}'s voyage.`);
+  render();
+}
+
+function navigate(view) {
+  audio.stop();
+  state.activeKeyHandler = null;
+  state.currentView = view;
+  if (window.location.hash !== `#${view}`) {
+    history.replaceState(null, "", `#${view}`);
+  }
+  render();
+}
+
+function startStudySession({ portId = null, mode = state.selectedDrillMode, practiceExtra = true } = {}) {
+  const todayStr = getTodayISO();
+  const built = buildDailyQueue(
+    state.profile.cards,
+    state.letters,
+    state.profile.settings,
+    state.profile.stats,
+    todayStr,
+    { portId, practiceExtra }
+  );
+
+  state.selectedDrillMode = mode;
+  state.session = {
+    portId,
+    mode,
+    queue: built.queue.map((c) => c.id),
+    initialCount: built.queue.length,
+    completedCount: 0,
+    correctCount: 0,
+    missedCount: 0,
+    promotedLetters: [],
+    masteredLetters: [],
+    unlockedPortsDuringSession: [],
+    isPracticeExtra: built.isPracticeExtra
+  };
+
+  navigate("study");
+}
+
+function handleCardGraded(cardId, grade) {
+  const todayStr = getTodayISO();
+  const prevUnlocked = getUnlockedPorts(state.profile.cards, state.letters, state.profile.settings);
+  const prevCard = state.profile.cards[cardId];
+  const wasNew = prevCard && prevCard.state === "new";
+
+  const result = reviewCard(state.profile.cards, cardId, grade, state.lettersById, todayStr);
+  state.profile.cards = result.cards;
+
+  // Update stats & streak
+  const st = state.profile.stats;
+  if (st.lastStudyDate !== todayStr) {
+    const yesterday = addDaysISO(todayStr, -1);
+    st.streakDays = st.lastStudyDate === yesterday ? (st.streakDays || 0) + 1 : 1;
+    st.introducedToday = 0;
+    st.lastStudyDate = todayStr;
+  }
+  if (wasNew) {
+    st.introducedToday += 1;
+  }
+  st.totalReviews += 1;
+  if (grade !== "again") {
+    st.totalCorrect += 1;
+  }
+  persist();
+
+  const letter = state.lettersById[result.updatedCard.letterId];
+  const sess = state.session;
+  sess.queue.shift();
+
+  if (result.requeue) {
+    sess.missedCount += 1;
+    const insertAt = Math.min(2, sess.queue.length);
+    sess.queue.splice(insertAt, 0, cardId);
+  } else {
+    sess.completedCount += 1;
+    sess.correctCount += 1;
+  }
+
+  if (result.promoted) {
+    sess.promotedLetters.push(letter.name);
+    const formsLabel = letter.final
+      ? `${letter.upper}, ${letter.lower}, ${letter.final}`
+      : `${letter.upper} & ${letter.lower}`;
+    showToast(`${letter.name} promoted to Split! Now practicing ${formsLabel} independently.`, "success");
+  }
+
+  if (result.newlyMastered) {
+    sess.masteredLetters.push(letter.name);
+    showToast(`${letter.name} (${result.updatedCard.form}) reached Mastered!`, "success");
+  }
+
+  const nextUnlocked = getUnlockedPorts(state.profile.cards, state.letters, state.profile.settings);
+  if (nextUnlocked.length > prevUnlocked.length) {
+    const newPortId = nextUnlocked[nextUnlocked.length - 1];
+    const portMeta = PORTS.find((p) => p.id === newPortId);
+    if (portMeta) {
+      sess.unlockedPortsDuringSession.push(portMeta.name);
+      showToast(`New harbor unlocked: ${portMeta.name} (${portMeta.subtitle})!`, "success");
+    }
+  }
+
+  renderStudyView();
+}
+
+/* ---------- Harbor Route SVG Map ---------- */
+
+function buildHarborSVG(unlockedPorts) {
+  const svg = svgEl("svg", {
+    viewBox: "0 0 1000 370",
+    class: "harbor-svg",
+    role: "img",
+    "aria-label": "Aegean Voyage Harbor Map connecting Athens, Corinth, Ephesus, Alexandria, and Delphi"
+  });
+
+  // Subtle decorative Aegean sea wave contours & islands
+  const waves = svgEl("g", { opacity: "0.45", fill: "none", stroke: "#8FB0C6", "stroke-width": "1.5" });
+  const wavePaths = [
+    "M 30 70 Q 80 62 130 70 T 230 70",
+    "M 60 305 Q 110 297 160 305 T 260 305",
+    "M 430 62 Q 480 54 530 62 T 630 62",
+    "M 390 318 Q 440 310 490 318 T 590 318",
+    "M 760 80 Q 810 72 860 80 T 960 80",
+    "M 790 310 Q 840 302 890 310 T 980 310"
+  ];
+  for (const d of wavePaths) {
+    waves.appendChild(svgEl("path", { d }));
+  }
+  svg.appendChild(waves);
+
+  // Stylized Mediterranean landmass silhouettes (subtle parchment tones)
+  const lands = svgEl("g", { fill: "#EDE6D6", stroke: "#D5CCB8", "stroke-width": "1.5" });
+  lands.appendChild(svgEl("path", {
+    d: "M 0 0 L 230 0 Q 210 55 170 88 Q 140 120 120 165 Q 100 220 45 255 L 0 265 Z"
+  }));
+  lands.appendChild(svgEl("path", {
+    d: "M 560 0 L 1000 0 L 1000 95 Q 920 105 875 95 Q 815 80 770 40 Z"
+  }));
+  lands.appendChild(svgEl("path", {
+    d: "M 595 370 Q 645 318 720 312 Q 805 308 860 370 Z"
+  }));
+  lands.appendChild(svgEl("path", {
+    d: "M 285 268 Q 330 250 375 262 Q 395 292 350 312 Q 295 308 285 268 Z"
+  }));
+  svg.appendChild(lands);
+
+  // Tiny compass rose in bottom-left sea
+  const compass = svgEl("g", { transform: "translate(86, 318)", opacity: "0.55" });
+  compass.appendChild(svgEl("circle", { cx: 0, cy: 0, r: 22, fill: "none", stroke: "#14365D", "stroke-width": "1" }));
+  compass.appendChild(svgEl("path", { d: "M 0 -26 L 4 -4 L 26 0 L 4 4 L 0 26 L -4 4 L -26 0 L -4 -4 Z", fill: "#14365D" }));
+  const nLabel = svgEl("text", { x: 0, y: -30, "text-anchor": "middle", fill: "#14365D", "font-size": "9", "font-weight": "700" });
+  nLabel.textContent = "N";
+  compass.appendChild(nLabel);
+  svg.appendChild(compass);
+
+  // Dotted sailing route connecting the 5 ports
+  const routeCoords = [
+    "M 165 165 C 235 165, 275 235, 345 235",
+    "M 345 235 C 430 235, 470 145, 560 145",
+    "M 560 145 C 630 145, 650 265, 720 265",
+    "M 720 265 C 790 265, 805 135, 875 135"
+  ];
+  routeCoords.forEach((d, idx) => {
+    const nextUnlocked = unlockedPorts.includes(idx + 2);
+    svg.appendChild(svgEl("path", {
+      d,
+      fill: "none",
+      stroke: nextUnlocked ? "#14365D" : "#8FA3B3",
+      "stroke-width": nextUnlocked ? "3" : "2.2",
+      "stroke-dasharray": nextUnlocked ? "7 6" : "5 7",
+      "stroke-linecap": "round"
+    }));
+  });
+
+  // Port medallions & per-letter beacon lanterns
+  for (const port of PORTS) {
+    const isUnlocked = unlockedPorts.includes(port.id);
+    const isSelected = state.selectedPortId === port.id;
+    const progress = getPortProgress(state.profile.cards, state.letters, port.id);
+    const allMastered = progress.masteredCount === progress.total && progress.total > 0;
+
+    const g = svgEl("g", {
+      class: "port-node",
+      tabindex: "0",
+      role: "button",
+      "aria-label": `${port.name} (${port.subtitle}) — ${isUnlocked ? `${progress.masteredCount} of ${progress.total} mastered` : "Locked"}`
+    });
+
+    g.addEventListener("click", () => {
+      state.selectedPortId = port.id;
+      renderMapView();
+    });
+    g.addEventListener("keydown", (e) => {
+      if (e.key === "Enter" || e.code === "Space") {
+        e.preventDefault();
+        state.selectedPortId = port.id;
+        renderMapView();
+      }
+    });
+
+    // Selection halo
+    if (isSelected) {
+      g.appendChild(svgEl("circle", {
+        cx: port.x,
+        cy: port.y,
+        r: 34,
+        fill: "rgba(200, 90, 50, 0.14)",
+        stroke: "#C85A32",
+        "stroke-width": "2"
+      }));
+    }
+
+    // Main harbor medallion
+    g.appendChild(svgEl("circle", {
+      class: "port-ring",
+      cx: port.x,
+      cy: port.y,
+      r: 24,
+      fill: !isUnlocked ? "#E4DFD4" : allMastered ? "#2D6A4F" : "#FFFDF8",
+      stroke: !isUnlocked ? "#9EA8B0" : allMastered ? "#D4A33A" : isSelected ? "#C85A32" : "#14365D",
+      "stroke-width": isSelected ? "3.5" : "2.8"
+    }));
+
+    // Port numeral or lock indicator
+    const centerText = svgEl("text", {
+      x: port.x,
+      y: port.y + 6,
+      "text-anchor": "middle",
+      "font-family": "Gentium Plus, Noto Serif, serif",
+      "font-size": isUnlocked ? "18" : "13",
+      "font-weight": "700",
+      fill: !isUnlocked ? "#6B7680" : allMastered ? "#FDF4DA" : "#14365D"
+    });
+    centerText.textContent = isUnlocked ? String(port.id) : "Locked";
+    if (!isUnlocked) {
+      centerText.setAttribute("font-size", "9");
+      centerText.setAttribute("font-family", "Inter, sans-serif");
+      centerText.setAttribute("y", port.y + 3);
+    }
+    g.appendChild(centerText);
+
+    // Harbor Beacon / Lanterns arc (one lantern per letter in this port)
+    const count = progress.letters.length;
+    const spread = Math.min(20, 95 / Math.max(1, count));
+    const startX = port.x - ((count - 1) * spread) / 2;
+    const beaconY = port.labelOffset.y > 0 ? port.y - 38 : port.y + 42;
+
+    progress.letters.forEach((letter, idx) => {
+      const status = getLetterStatus(state.profile.cards, letter);
+      const bx = startX + idx * spread;
+      let fill = "#C8C0B2";
+      let stroke = "#8B8477";
+      let cls = "";
+      if (status === "mastered") {
+        fill = "#D4A33A";
+        stroke = "#2D6A4F";
+        cls = "beacon-lit";
+      } else if (status === "split") {
+        fill = "#2D6A4F";
+        stroke = "#1F4D39";
+      } else if (status === "learning") {
+        fill = "#C85A32";
+        stroke = "#943E1E";
+      }
+      const lantern = svgEl("circle", {
+        cx: bx,
+        cy: beaconY,
+        r: 5.5,
+        fill,
+        stroke,
+        "stroke-width": "1.5",
+        class: cls
+      });
+      const title = svgEl("title");
+      title.textContent = `${letter.upper} ${letter.lower} (${letter.name}): ${status}`;
+      lantern.appendChild(title);
+      g.appendChild(lantern);
+    });
+
+    // Port name label
+    const labelY = port.y + port.labelOffset.y;
+    const nameText = svgEl("text", {
+      x: port.x,
+      y: labelY,
+      "text-anchor": "middle",
+      "font-family": "Gentium Plus, Noto Serif, serif",
+      "font-size": "16",
+      "font-weight": "700",
+      fill: isUnlocked ? "#14365D" : "#6B7680"
+    });
+    nameText.textContent = port.name;
+    g.appendChild(nameText);
+
+    const subText = svgEl("text", {
+      x: port.x,
+      y: labelY + 14,
+      "text-anchor": "middle",
+      "font-family": "Inter, sans-serif",
+      "font-size": "10.5",
+      "font-weight": "600",
+      fill: isUnlocked ? "#566373" : "#8A949E"
+    });
+    subText.textContent = isUnlocked
+      ? `${progress.masteredCount}/${progress.total} mastered`
+      : `Port ${port.id - 1} required`;
+    g.appendChild(subText);
+
+    svg.appendChild(g);
+  }
+
+  return svg;
+}
+
+/* ---------- Views ---------- */
+
+function renderMapView() {
+  mainEl.innerHTML = "";
+  const todayStr = getTodayISO();
+  const unlockedPorts = getUnlockedPorts(state.profile.cards, state.letters, state.profile.settings);
+  const daily = buildDailyQueue(
+    state.profile.cards,
+    state.letters,
+    state.profile.settings,
+    state.profile.stats,
+    todayStr
+  );
+  const summary = getMasterySummary(state.profile.cards, state.letters);
+
+  // Welcome selector strip on first visit
+  if (state.showWelcome) {
+    const strip = el("section", "welcome-strip");
+    const copy = el("div", "welcome-copy");
+    copy.appendChild(el("h2", "", { text: "Welcome aboard Stathmos" }));
+    copy.appendChild(el("p", "", { text: "Choose your learner profile—progress saves separately on this device." }));
+    strip.appendChild(copy);
+    const actions = el("div", "welcome-actions");
+    for (const p of PROFILES) {
+      actions.appendChild(el("button", `btn ${p.id === state.activeProfileId ? "btn-terracotta" : "btn-secondary"}`, {
+        type: "button",
+        text: `Sail as ${p.name}`,
+        onClick: () => switchProfile(p.id)
+      }));
+    }
+    strip.appendChild(actions);
+    mainEl.appendChild(strip);
+  }
+
+  // Daily Voyage Summary Card
+  const hero = el("section", "card voyage-summary");
+  const left = el("div");
+  left.appendChild(el("div", "summary-greeting", { text: `${state.profile.displayName}'s Voyage Log` }));
+  left.appendChild(el("h1", "summary-heading", {
+    text: daily.queue.length > 0
+      ? "Ready for today's crossing?"
+      : "Today's watch is complete"
+  }));
+
+  const statsRow = el("div", "summary-stats");
+  const statItems = [
+    [String(daily.dueCount), "Due Reviews"],
+    [String(daily.newCount), "New Today"],
+    [`${state.profile.stats.streakDays || 0}d`, "Streak"],
+    [`${summary.mastered}/${summary.total}`, "Mastered"]
+  ];
+  for (const [val, label] of statItems) {
+    const item = el("div", "stat-item");
+    item.appendChild(el("span", "stat-num", { text: val }));
+    item.appendChild(el("span", "stat-label", { text: label }));
+    statsRow.appendChild(item);
+  }
+  left.appendChild(statsRow);
+
+  const pct = Math.round((summary.mastered / Math.max(1, summary.total)) * 100);
+  const track = el("div", "mastery-track");
+  const fill = el("div", "mastery-fill");
+  fill.style.width = `${pct}%`;
+  track.appendChild(fill);
+  left.appendChild(track);
+  hero.appendChild(left);
+
+  const right = el("div", "summary-cta");
+  const ctaLabel = daily.queue.length > 0
+    ? `Start Daily Voyage (${daily.queue.length})`
+    : "Practice Extra Review";
+  right.appendChild(el("button", "btn btn-voyage-cta", {
+    type: "button",
+    text: ctaLabel,
+    onClick: () => startStudySession({ portId: null, mode: "auto", practiceExtra: true })
+  }));
+  right.appendChild(el("span", "summary-cta-note", {
+    text: `${unlockedPorts.length} of ${PORTS.length} ports unlocked`
+  }));
+  hero.appendChild(right);
+  mainEl.appendChild(hero);
+
+  // Harbor Route Map Card
+  const mapCard = el("section", "card map-card");
+  const mapHeader = el("div", "map-header");
+  mapHeader.appendChild(el("h2", "", { text: "The Aegean Voyage" }));
+  const legend = el("div", "map-legend");
+  legend.innerHTML = `
+    <span><i class="legend-dot unlit"></i>New</span>
+    <span><i class="legend-dot learning"></i>Paired</span>
+    <span><i class="legend-dot split"></i>Split</span>
+    <span><i class="legend-dot mastered"></i>Mastered</span>
+  `;
+  mapHeader.appendChild(legend);
+  mapCard.appendChild(mapHeader);
+
+  const svgWrap = el("div", "map-svg-wrap");
+  svgWrap.appendChild(buildHarborSVG(unlockedPorts));
+  mapCard.appendChild(svgWrap);
+  mainEl.appendChild(mapCard);
+
+  // Port Inspector Card
+  const port = PORTS.find((p) => p.id === state.selectedPortId) || PORTS[0];
+  const portUnlocked = unlockedPorts.includes(port.id);
+  const portProgress = getPortProgress(state.profile.cards, state.letters, port.id);
+
+  const inspector = el("section", "card port-inspector");
+  const head = el("div", "port-inspector-head");
+  const titleWrap = el("div", "port-title-wrap");
+  const h3 = el("h3");
+  h3.textContent = `${port.id}. ${port.name}`;
+  h3.appendChild(el("span", "port-greek-label", { text: port.greekName }));
+  titleWrap.appendChild(h3);
+  titleWrap.appendChild(el("div", "port-subtitle", { text: port.subtitle }));
+  titleWrap.appendChild(el("p", "port-desc", { text: port.description }));
+  head.appendChild(titleWrap);
+
+  const portBadgeWrap = el("div");
+  portBadgeWrap.appendChild(el("span", `badge ${portUnlocked ? "badge-interval" : "badge-form"}`, {
+    text: portUnlocked
+      ? `${portProgress.masteredCount}/${portProgress.total} Mastered`
+      : `Locked`
+  }));
+  head.appendChild(portBadgeWrap);
+  inspector.appendChild(head);
+
+  const letterGrid = el("div", "letter-grid");
+  for (const letter of portProgress.letters) {
+    const status = getLetterStatus(state.profile.cards, letter);
+    const lCard = el("div", `letter-card ${status === "mastered" ? "is-mastered" : ""}`);
+    const top = el("div", "letter-card-top");
+    top.appendChild(el("span", "letter-card-glyphs", {
+      text: letter.final ? `${letter.upper} ${letter.lower} ${letter.final}` : `${letter.upper} ${letter.lower}`
+    }));
+    top.appendChild(el("span", `status-chip status-${status}`, { text: status }));
+    lCard.appendChild(top);
+
+    const meta = el("div", "letter-card-meta");
+    meta.appendChild(el("span", "letter-card-phoneme", { text: letter.phoneme }));
+    meta.appendChild(el("span", "", {
+      text: state.profile.settings.showLetterNames ? letter.name : letter.cue.split(" (")[0]
+    }));
+    lCard.appendChild(meta);
+    letterGrid.appendChild(lCard);
+  }
+  inspector.appendChild(letterGrid);
+
+  const actions = el("div", "port-actions");
+  if (portUnlocked) {
+    const unlockInfo = port.id < PORTS.length
+      ? `${portProgress.pairedReviewedCount}/${portProgress.total} paired reviewed (unlocks ${PORTS[port.id].name})`
+      : `${portProgress.pairedReviewedCount}/${portProgress.total} paired reviewed`;
+    actions.appendChild(el("span", "muted-text", { text: unlockInfo }));
+
+    const modeBtns = el("div", "mode-buttons");
+    for (const m of DRILL_MODES) {
+      const btnCls = m.id === "auto" ? "btn btn-primary btn-sm" : "btn btn-secondary btn-sm";
+      modeBtns.appendChild(el("button", btnCls, {
+        type: "button",
+        text: m.id === "auto" ? `Drill ${port.name}` : m.shortLabel,
+        onClick: () => startStudySession({ portId: port.id, mode: m.id, practiceExtra: true })
+      }));
+    }
+    actions.appendChild(modeBtns);
+  } else {
+    const prevPort = PORTS[port.id - 2];
+    actions.appendChild(el("div", "lock-banner", {
+      text: `Complete at least one successful Paired review for every letter in ${prevPort.name} (Port ${prevPort.id}) to unlock ${port.name}, or enable "Unlock All Ports" in Settings.`
+    }));
+  }
+  inspector.appendChild(actions);
+  mainEl.appendChild(inspector);
+}
+
+function renderStudyView() {
+  mainEl.innerHTML = "";
+  state.activeKeyHandler = null;
+
+  if (!state.session) {
+    const todayStr = getTodayISO();
+    const built = buildDailyQueue(
+      state.profile.cards,
+      state.letters,
+      state.profile.settings,
+      state.profile.stats,
+      todayStr,
+      { practiceExtra: true }
+    );
+    state.session = {
+      portId: null,
+      mode: state.selectedDrillMode,
+      queue: built.queue.map((c) => c.id),
+      initialCount: built.queue.length,
+      completedCount: 0,
+      correctCount: 0,
+      missedCount: 0,
+      promotedLetters: [],
+      masteredLetters: [],
+      unlockedPortsDuringSession: [],
+      isPracticeExtra: built.isPracticeExtra
+    };
+  }
+
+  const sess = state.session;
+  const portMeta = sess.portId ? PORTS.find((p) => p.id === sess.portId) : null;
+
+  // Session topbar
+  const topbar = el("div", "session-topbar");
+  topbar.appendChild(el("button", "btn btn-ghost btn-sm", {
+    type: "button",
+    text: "← Map",
+    onClick: () => {
+      state.session = null;
+      navigate("map");
+    }
+  }));
+
+  const progressWrap = el("div", "session-progress-wrap");
+  const totalTarget = Math.max(1, sess.initialCount);
+  const donePct = Math.min(100, Math.round((sess.completedCount / totalTarget) * 100));
+  const labelRow = el("div", "session-progress-label");
+  labelRow.appendChild(el("span", "", {
+    text: portMeta ? `${portMeta.name} Drill` : (sess.isPracticeExtra ? "Extra Practice" : "Daily Voyage")
+  }));
+  labelRow.appendChild(el("span", "", {
+    text: `${sess.completedCount} / ${sess.initialCount} cleared`
+  }));
+  progressWrap.appendChild(labelRow);
+  const pbar = el("div", "progress-bar");
+  const pfill = el("div", "progress-bar-fill");
+  pfill.style.width = `${donePct}%`;
+  pbar.appendChild(pfill);
+  progressWrap.appendChild(pbar);
+  topbar.appendChild(progressWrap);
+  mainEl.appendChild(topbar);
+
+  // Mode selector pills
+  const modeBar = el("div", "drill-mode-bar");
+  for (const m of DRILL_MODES) {
+    modeBar.appendChild(el("button", `pill-btn ${sess.mode === m.id ? "active" : ""}`, {
+      type: "button",
+      text: m.label,
+      onClick: () => {
+        sess.mode = m.id;
+        state.selectedDrillMode = m.id;
+        renderStudyView();
+      }
+    }));
+  }
+  mainEl.appendChild(modeBar);
+
+  // Session complete or empty
+  if (sess.queue.length === 0) {
+    const done = el("section", "card empty-state-card");
+    done.appendChild(el("h2", "", {
+      text: sess.initialCount > 0 ? "Harbor Watch Complete" : "All Caught Up for Today"
+    }));
+    done.appendChild(el("p", "", {
+      text: sess.initialCount > 0
+        ? `Strong work, ${state.profile.displayName}. Every card in this queue has been reviewed and scheduled.`
+        : "There are no due or new cards remaining right now. Sail back to the map or run an extra practice pass."
+    }));
+
+    if (sess.initialCount > 0) {
+      const stats = el("div", "complete-stats");
+      const pairs = [
+        [String(sess.completedCount), "Cleared"],
+        [String(sess.missedCount), "Re-queued"],
+        [String(sess.promotedLetters.length), "Split Promoted"]
+      ];
+      for (const [v, l] of pairs) {
+        const box = el("div", "complete-stat");
+        box.appendChild(el("strong", "", { text: v }));
+        box.appendChild(el("span", "", { text: l }));
+        stats.appendChild(box);
+      }
+      done.appendChild(stats);
+    }
+
+    const btns = el("div", "welcome-actions");
+    btns.style.justifyContent = "center";
+    btns.appendChild(el("button", "btn btn-primary", {
+      type: "button",
+      text: "Back to Harbor Map",
+      onClick: () => {
+        state.session = null;
+        navigate("map");
+      }
+    }));
+    btns.appendChild(el("button", "btn btn-secondary", {
+      type: "button",
+      text: "Practice Extra Cards",
+      onClick: () => startStudySession({ portId: sess.portId, mode: sess.mode, practiceExtra: true })
+    }));
+    done.appendChild(btns);
+    mainEl.appendChild(done);
+    return;
+  }
+
+  const cardId = sess.queue[0];
+  const card = state.profile.cards[cardId];
+  const letter = card ? state.lettersById[card.letterId] : null;
+  if (!card || !letter) {
+    sess.queue.shift();
+    renderStudyView();
+    return;
+  }
+
+  const letterPort = PORTS.find((p) => p.id === letter.port) || PORTS[0];
+  const unlockedPorts = getUnlockedPorts(state.profile.cards, state.letters, state.profile.settings);
+  const distractorPool = state.letters.filter((l) => unlockedPorts.includes(l.port));
+  const poolForDrills = distractorPool.length >= 6 ? distractorPool : state.letters;
+  const mode = pickExerciseMode(card, sess.mode, sess.completedCount);
+
+  const stageHost = el("div");
+  mainEl.appendChild(stageHost);
+
+  const onGrade = (grade) => handleCardGraded(cardId, grade);
+  const params = {
+    card,
+    letter,
+    allLetters: poolForDrills,
+    cards: state.profile.cards,
+    settings: state.profile.settings,
+    audio,
+    portName: letterPort.name,
+    onGrade
+  };
+
+  let controller;
+  if (mode === "dictation") {
+    controller = renderDictationDrill(stageHost, params);
+  } else if (mode === "case-match") {
+    controller = renderCaseMatchDrill(stageHost, params);
+  } else {
+    controller = renderSoundOutDrill(stageHost, params);
+  }
+  state.activeKeyHandler = controller.handleKey;
+}
+
+function renderBlendingView() {
+  mainEl.innerHTML = "";
+  const unlockedPorts = getUnlockedPorts(state.profile.cards, state.letters, state.profile.settings);
+  const controller = renderBlendingBoard(mainEl, {
+    blends: state.blends,
+    unlockedPorts,
+    lettersById: state.lettersById,
+    audio,
+    onReturnToMap: () => navigate("map")
+  });
+  state.activeKeyHandler = controller.handleKey;
+}
+
+function renderSettingsView() {
+  mainEl.innerHTML = "";
+  state.activeKeyHandler = null;
+
+  mainEl.appendChild(el("h1", "view-title", { text: "Settings & Voyage Tools" }));
+  mainEl.appendChild(el("p", "view-subtitle", {
+    text: `Configuring ${state.profile.displayName}'s profile (stored locally under stathmos_v1_${state.profile.profileId}).`
+  }));
+
+  const grid = el("div", "settings-grid");
+
+  // Pedagogy & Study Settings
+  const studyCard = el("section", "card settings-section");
+  studyCard.appendChild(el("h2", "", { text: "Study Preferences" }));
+
+  // Toggle: Show Letter Names
+  const rowNames = el("div", "setting-row");
+  const namesInfo = el("div");
+  namesInfo.appendChild(el("div", "setting-label", { text: "Show Letter Names" }));
+  namesInfo.appendChild(el("div", "setting-help", { text: "Off by default during drills to keep focus on the phoneme sound." }));
+  const namesSwitch = el("label", "switch");
+  const namesInput = el("input", "", {
+    type: "checkbox",
+    checked: state.profile.settings.showLetterNames,
+    "aria-label": "Show Letter Names"
+  });
+  namesInput.addEventListener("change", () => {
+    state.profile.settings.showLetterNames = namesInput.checked;
+    persist();
+    showToast(`Letter names ${namesInput.checked ? "shown" : "hidden"} during drills.`);
+  });
+  namesSwitch.appendChild(namesInput);
+  namesSwitch.appendChild(el("span", "switch-slider"));
+  rowNames.appendChild(namesInfo);
+  rowNames.appendChild(namesSwitch);
+  studyCard.appendChild(rowNames);
+
+  // Toggle: Unlock All Ports
+  const rowUnlock = el("div", "setting-row");
+  const unlockInfo = el("div");
+  unlockInfo.appendChild(el("div", "setting-label", { text: "Unlock All Ports" }));
+  unlockInfo.appendChild(el("div", "setting-help", { text: "Override sequential harbor progression and open Blending Board immediately." }));
+  const unlockSwitch = el("label", "switch");
+  const unlockInput = el("input", "", {
+    type: "checkbox",
+    checked: state.profile.settings.unlockAllPorts,
+    "aria-label": "Unlock All Ports"
+  });
+  unlockInput.addEventListener("change", () => {
+    state.profile.settings.unlockAllPorts = unlockInput.checked;
+    persist();
+    showToast(unlockInput.checked ? "All 5 ports unlocked." : "Sequential harbor progression restored.");
+  });
+  unlockSwitch.appendChild(unlockInput);
+  unlockSwitch.appendChild(el("span", "switch-slider"));
+  rowUnlock.appendChild(unlockInfo);
+  rowUnlock.appendChild(unlockSwitch);
+  studyCard.appendChild(rowUnlock);
+
+  // Input: New Cards Per Day
+  const rowNew = el("div", "setting-row");
+  const newInfo = el("div");
+  newInfo.appendChild(el("div", "setting-label", { text: "New Cards Per Day" }));
+  newInfo.appendChild(el("div", "setting-help", { text: "Maximum new Paired letters introduced each day (default 4)." }));
+  const newInput = el("input", "num-input", {
+    type: "number",
+    min: "1",
+    max: "24",
+    value: String(state.profile.settings.newCardsPerDay),
+    "aria-label": "New Cards Per Day"
+  });
+  newInput.addEventListener("change", () => {
+    const val = Math.max(1, Math.min(24, Math.round(Number(newInput.value) || 4)));
+    newInput.value = String(val);
+    state.profile.settings.newCardsPerDay = val;
+    persist();
+    showToast(`Daily new card limit set to ${val}.`);
+  });
+  rowNew.appendChild(newInfo);
+  rowNew.appendChild(newInput);
+  studyCard.appendChild(rowNew);
+  grid.appendChild(studyCard);
+
+  // Audio & Profile Backup Card
+  const toolsCard = el("section", "card settings-section");
+  toolsCard.appendChild(el("h2", "", { text: "Audio & Backup" }));
+
+  const audioRow = el("div", "setting-row");
+  const audioInfo = el("div");
+  audioInfo.appendChild(el("div", "setting-label", { text: "Audio Test & Mapping" }));
+  audioInfo.appendChild(el("div", "setting-help", { text: "Verify each letter's local .m4a file inside ./assets/audio/." }));
+  audioRow.appendChild(audioInfo);
+  audioRow.appendChild(el("button", "btn btn-secondary btn-sm", {
+    type: "button",
+    text: "Open Modal",
+    onClick: openAudioModal
+  }));
+  toolsCard.appendChild(audioRow);
+
+  const backupRow = el("div", "setting-row");
+  const backupInfo = el("div");
+  backupInfo.appendChild(el("div", "setting-label", { text: "Export / Import Progress" }));
+  backupInfo.appendChild(el("div", "setting-help", { text: "Back up JSON progress or sync between laptop and phone." }));
+  backupRow.appendChild(backupInfo);
+  toolsCard.appendChild(backupRow);
+
+  const fileInput = el("input", "", {
+    type: "file",
+    accept: ".json,application/json",
+    hidden: true
+  });
+  fileInput.addEventListener("change", async () => {
+    const file = fileInput.files && fileInput.files[0];
+    if (!file) return;
+    const text = await file.text();
+    const res = importProfileJSON(text, state.activeProfileId, state.letters);
+    fileInput.value = "";
+    if (res.ok) {
+      state.profile = res.profile;
+      state.session = null;
+      showToast(`Imported progress into ${state.profile.displayName}'s profile.`, "success");
+      renderSettingsView();
+    } else {
+      showToast(res.error, "warning");
+    }
+  });
+  toolsCard.appendChild(fileInput);
+
+  const btnRow = el("div", "settings-btn-row");
+  btnRow.appendChild(el("button", "btn btn-primary btn-sm", {
+    type: "button",
+    text: "Export Progress (JSON)",
+    onClick: () => {
+      const filename = downloadProfileJSON(state.profile);
+      showToast(`Downloaded ${filename}.`, "success");
+    }
+  }));
+  btnRow.appendChild(el("button", "btn btn-secondary btn-sm", {
+    type: "button",
+    text: "Import Progress (JSON)",
+    onClick: () => fileInput.click()
+  }));
+  toolsCard.appendChild(btnRow);
+
+  const resetRow = el("div", "setting-row");
+  resetRow.style.marginTop = "10px";
+  const resetInfo = el("div");
+  resetInfo.appendChild(el("div", "setting-label", { text: `Reset ${state.profile.displayName}'s Profile` }));
+  resetInfo.appendChild(el("div", "setting-help", { text: "Clear all review history and return all 24 letters to New." }));
+  resetRow.appendChild(resetInfo);
+  resetRow.appendChild(el("button", "btn btn-danger btn-sm", {
+    type: "button",
+    text: "Reset Profile",
+    onClick: openResetModal
+  }));
+  toolsCard.appendChild(resetRow);
+
+  grid.appendChild(toolsCard);
+  mainEl.appendChild(grid);
+}
+
+/* ---------- Modals ---------- */
+
+function closeModal() {
+  audio.stop();
+  modalRoot.hidden = true;
+  modalRoot.innerHTML = "";
+}
+
+function openAudioModal() {
+  modalRoot.innerHTML = "";
+  modalRoot.hidden = false;
+
+  const dialog = el("div", "modal-dialog", { role: "dialog", "aria-modal": "true", "aria-label": "Audio Test and Mapping" });
+  const header = el("div", "modal-header");
+  header.appendChild(el("h3", "", { text: "Audio Test & File Mapping" }));
+  header.appendChild(el("button", "btn btn-ghost btn-sm", { type: "button", text: "Close", onClick: closeModal }));
+  dialog.appendChild(header);
+
+  const body = el("div", "modal-body");
+  body.appendChild(el("p", "muted-text", {
+    text: "Drop .m4a recordings into ./assets/audio/ using the filenames below. Missing clips fall back cleanly to the IPA/English cue during drills."
+  }));
+
+  const table = el("table", "audio-table");
+  table.innerHTML = "<thead><tr><th>Letter</th><th>Phoneme</th><th>Expected File</th><th>Status</th><th>Action</th></tr></thead>";
+  const tbody = el("tbody");
+  const statusCells = new Map();
+
+  const updateCell = (letterId) => {
+    const td = statusCells.get(letterId);
+    if (!td) return;
+    const status = audio.getStatus(letterId);
+    td.className = `audio-status-${status}`;
+    td.textContent = status === "ready" ? "Ready" : status === "missing" ? "Missing" : "Untested";
+  };
+
+  for (const letter of state.letters) {
+    const tr = el("tr");
+    tr.appendChild(el("td", "greek-serif", {
+      text: `${letter.final ? `${letter.upper} ${letter.lower} ${letter.final}` : `${letter.upper} ${letter.lower}`}  ${letter.name}`
+    }));
+    tr.appendChild(el("td", "", { text: letter.phoneme }));
+    tr.appendChild(el("td", "", { text: letter.audioFile }));
+    const tdStatus = el("td");
+    statusCells.set(letter.id, tdStatus);
+    updateCell(letter.id);
+    tr.appendChild(tdStatus);
+    const tdAct = el("td");
+    tdAct.appendChild(el("button", "btn btn-secondary btn-sm", {
+      type: "button",
+      text: "Play",
+      onClick: async () => {
+        await audio.testClip(letter);
+        updateCell(letter.id);
+      }
+    }));
+    tr.appendChild(tdAct);
+    tbody.appendChild(tr);
+  }
+  table.appendChild(tbody);
+  body.appendChild(table);
+  dialog.appendChild(body);
+
+  const footer = el("div", "modal-footer");
+  footer.appendChild(el("button", "btn btn-secondary btn-sm", {
+    type: "button",
+    text: "Check All Files",
+    onClick: async () => {
+      for (const letter of state.letters) {
+        const res = await fetch(`./assets/audio/${letter.audioFile}`, { method: "HEAD" }).catch(() => null);
+        const td = statusCells.get(letter.id);
+        if (td) {
+          if (res && res.ok) {
+            td.className = "audio-status-ready";
+            td.textContent = "Found";
+          } else {
+            td.className = "audio-status-missing";
+            td.textContent = "Missing";
+          }
+        }
+      }
+    }
+  }));
+  footer.appendChild(el("button", "btn btn-primary btn-sm", { type: "button", text: "Done", onClick: closeModal }));
+  dialog.appendChild(footer);
+
+  modalRoot.appendChild(dialog);
+}
+
+function openResetModal() {
+  modalRoot.innerHTML = "";
+  modalRoot.hidden = false;
+
+  const dialog = el("div", "modal-dialog modal-dialog-sm", { role: "dialog", "aria-modal": "true", "aria-label": "Confirm Profile Reset" });
+  const header = el("div", "modal-header");
+  header.appendChild(el("h3", "", { text: `Reset ${state.profile.displayName}?` }));
+  dialog.appendChild(header);
+
+  const body = el("div", "modal-body");
+  body.appendChild(el("p", "", {
+    text: `This will permanently clear all SRS review progress, streaks, and settings for ${state.profile.displayName} on this device. Consider exporting a JSON backup first.`
+  }));
+  dialog.appendChild(body);
+
+  const footer = el("div", "modal-footer");
+  footer.appendChild(el("button", "btn btn-secondary btn-sm", { type: "button", text: "Cancel", onClick: closeModal }));
+  footer.appendChild(el("button", "btn btn-danger btn-sm", {
+    type: "button",
+    text: "Yes, Reset Profile",
+    onClick: () => {
+      state.profile = resetProfile(state.activeProfileId, state.letters);
+      state.session = null;
+      state.selectedPortId = 1;
+      closeModal();
+      showToast(`${state.profile.displayName}'s profile has been reset.`);
+      renderSettingsView();
+    }
+  }));
+  dialog.appendChild(footer);
+  modalRoot.appendChild(dialog);
+}
+
+/* ---------- Main Render & Bootstrap ---------- */
+
+function render() {
+  syncHeaderUI();
+  if (state.currentView === "study") {
+    renderStudyView();
+  } else if (state.currentView === "blending") {
+    renderBlendingView();
+  } else if (state.currentView === "settings") {
+    renderSettingsView();
+  } else {
+    renderMapView();
+  }
+}
+
+async function init() {
+  try {
+    const [alphaRes, blendsRes] = await Promise.all([
+      fetch("./data/alphabet.json"),
+      fetch("./data/blends.json")
+    ]);
+    if (!alphaRes.ok || !blendsRes.ok) {
+      throw new Error("Unable to load alphabet or blends data.");
+    }
+    state.letters = await alphaRes.json();
+    state.lettersById = Object.fromEntries(state.letters.map((l) => [l.id, l]));
+    state.blends = await blendsRes.json();
+  } catch (err) {
+    mainEl.innerHTML = "";
+    const errCard = el("section", "card empty-state-card");
+    errCard.appendChild(el("h2", "", { text: "Could not load app data" }));
+    errCard.appendChild(el("p", "", {
+      text: "Serve this folder over HTTP (e.g., npx serve or python -m http.server) so the browser can load ./data/alphabet.json and ./data/blends.json."
+    }));
+    mainEl.appendChild(errCard);
+    return;
+  }
+
+  state.activeProfileId = loadActiveProfileId();
+  state.profile = loadProfile(state.activeProfileId, state.letters);
+  state.showWelcome = !hasSeenWelcome();
+
+  const initialHash = window.location.hash.replace("#", "");
+  if (["map", "study", "blending", "settings"].includes(initialHash)) {
+    state.currentView = initialHash;
+  }
+
+  document.getElementById("brand-home").addEventListener("click", (e) => {
+    e.preventDefault();
+    navigate("map");
+  });
+
+  document.querySelectorAll(".nav-tab").forEach((btn) => {
+    btn.addEventListener("click", () => navigate(btn.dataset.view));
+  });
+
+  document.querySelectorAll(".profile-pill").forEach((btn) => {
+    btn.addEventListener("click", () => switchProfile(btn.dataset.profile));
+  });
+
+  modalRoot.addEventListener("click", (e) => {
+    if (e.target === modalRoot) closeModal();
+  });
+
+  document.addEventListener("keydown", (e) => {
+    if (!modalRoot.hidden) {
+      if (e.key === "Escape") closeModal();
+      return;
+    }
+    const tag = document.activeElement ? document.activeElement.tagName : "";
+    if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
+    if (state.activeKeyHandler) {
+      state.activeKeyHandler(e);
+    }
+  });
+
+  render();
+}
+
+init();
