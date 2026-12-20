@@ -334,7 +334,7 @@
     "port": 6,
     "kind": "diphthong",
     "phoneme": "/aʊ/",
-    "cue": "as in house / kraut",
+    "cue": "as in house (or kraut)",
     "note": "Open /a/ gliding into rounded /u/ (distinct from modern Greek /av/ or /af/).",
     "lookalikes": ["diphthong_eu", "diphthong_eu_eta", "diphthong_ou", "diphthong_ai"],
     "audioFile": "diphthongs/au.m4a"

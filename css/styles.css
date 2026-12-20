@@ -785,8 +785,13 @@ kbd {
   display: flex;
   justify-content: space-between;
   align-items: baseline;
+  gap: 8px;
   font-size: 0.82rem;
   color: var(--ink-muted);
+}
+
+.letter-card-meta span:last-child {
+  text-align: right;
 }
 
 .letter-card-phoneme {
