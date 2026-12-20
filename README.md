@@ -30,9 +30,9 @@ python -m http.server 8000
 
 Then open `http://localhost:3000` (or `http://localhost:8000`).
 
-## Adding Audio Files (`.m4a`)
+## Audio Files (`.m4a`)
 
-Place one short pronunciation clip per letter inside `./assets/audio/` using the exact filenames below. If any clip is missing, Stathmos gracefully falls back to displaying the IPA and English cue without breaking drills.
+All 32 **phoneme-only** clips live in `./assets/audio/` (`alpha.m4a`–`omega.m4a`) and `./assets/audio/diphthongs/` (`ai.m4a`–`ui.m4a`). Separated **letter-name** clips for the 24 single letters live in `./assets/audio/names/` and are available on demand in Sound-Out drills (when *Show Letter Names* is enabled) and in **Settings → Audio Test & File Mapping**. If any clip is missing, Stathmos gracefully falls back to displaying the IPA and English cue without breaking drills.
 
 | Port | Letter | File Name |
 | --- | --- | --- |

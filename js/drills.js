@@ -93,12 +93,20 @@ function el(tag, className = "", attrs = {}) {
   return node;
 }
 
-function buildCueBlock(letter, showLetterNames, { showNote = true } = {}) {
+function buildCueBlock(letter, showLetterNames, { showNote = true, audio = null } = {}) {
   const wrap = el("div", "drill-cue-block");
   wrap.appendChild(el("div", "phoneme-hero", { text: letter.phoneme }));
   wrap.appendChild(el("div", "cue-english", { text: letter.cue }));
   if (showLetterNames) {
-    wrap.appendChild(el("div", "letter-name-tag", { text: letter.name }));
+    if (audio && letter.nameAudioFile) {
+      wrap.appendChild(el("button", "letter-name-tag letter-name-btn", {
+        type: "button",
+        text: `${letter.name} · Play Name`,
+        onClick: () => audio.playLetterName(letter)
+      }));
+    } else {
+      wrap.appendChild(el("div", "letter-name-tag", { text: letter.name }));
+    }
   }
   if (showNote && letter.note) {
     wrap.appendChild(el("p", "cue-note", { text: letter.note }));
@@ -173,7 +181,7 @@ export function renderSoundOutDrill(container, { card, letter, settings, audio, 
     }
     revealed = true;
     revealArea.innerHTML = "";
-    revealArea.appendChild(buildCueBlock(letter, settings.showLetterNames));
+    revealArea.appendChild(buildCueBlock(letter, settings.showLetterNames, { audio }));
 
     const replayBtn = el("button", "btn btn-secondary btn-replay", {
       type: "button",

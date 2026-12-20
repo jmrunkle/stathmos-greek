@@ -1488,7 +1488,7 @@ function openAudioModal() {
 
   const body = el("div", "modal-body");
   body.appendChild(el("p", "muted-text", {
-    text: "Drop .m4a recordings into ./assets/audio/ using the filenames below. Missing clips fall back cleanly to the IPA/English cue during drills."
+    text: "Phoneme clips live in ./assets/audio/ (and ./assets/audio/diphthongs/). Separated letter-name clips live in ./assets/audio/names/."
   }));
 
   const table = el("table", "audio-table");
@@ -1516,14 +1516,25 @@ function openAudioModal() {
     updateCell(letter.id);
     tr.appendChild(tdStatus);
     const tdAct = el("td");
-    tdAct.appendChild(el("button", "btn btn-secondary btn-sm", {
+    const actWrap = el("div", "audio-action-group");
+    actWrap.appendChild(el("button", "btn btn-secondary btn-sm", {
       type: "button",
-      text: "Play",
+      text: "Phoneme",
       onClick: async () => {
         await audio.testClip(letter);
         updateCell(letter.id);
       }
     }));
+    if (letter.nameAudioFile) {
+      actWrap.appendChild(el("button", "btn btn-ghost btn-sm", {
+        type: "button",
+        text: "Name",
+        onClick: async () => {
+          await audio.testNameClip(letter);
+        }
+      }));
+    }
+    tdAct.appendChild(actWrap);
     tr.appendChild(tdAct);
     tbody.appendChild(tr);
   }
@@ -1537,12 +1548,20 @@ function openAudioModal() {
     text: "Check All Files",
     onClick: async () => {
       for (const letter of state.letters) {
-        const res = await fetch(`./assets/audio/${letter.audioFile}`, { method: "HEAD" }).catch(() => null);
+        const phRes = await fetch(`./assets/audio/${letter.audioFile}`, { method: "HEAD" }).catch(() => null);
+        let nameOk = true;
+        if (letter.nameAudioFile) {
+          const nRes = await fetch(`./assets/audio/${letter.nameAudioFile}`, { method: "HEAD" }).catch(() => null);
+          nameOk = Boolean(nRes && nRes.ok);
+        }
         const td = statusCells.get(letter.id);
         if (td) {
-          if (res && res.ok) {
+          if (phRes && phRes.ok && nameOk) {
             td.className = "audio-status-ready";
-            td.textContent = "Found";
+            td.textContent = letter.nameAudioFile ? "Found (both)" : "Found";
+          } else if (phRes && phRes.ok) {
+            td.className = "audio-status-untested";
+            td.textContent = "Phoneme only";
           } else {
             td.className = "audio-status-missing";
             td.textContent = "Missing";

@@ -1,20 +1,24 @@
 /**
  * Stathmos — Graceful local .m4a Audio Manager
  * Loads clips lazily on demand, caches missing files for the session,
- * never throws or logs console errors when ./assets/audio/ is empty.
+ * never throws or logs console errors when clips are absent.
  */
 
 const AUDIO_BASE_PATH = "./assets/audio/";
 
 export function createAudioManager({ onFallback = null } = {}) {
-  const missingIds = new Set();
-  const readyIds = new Set();
+  const missingKeys = new Set();
+  const readyKeys = new Set();
   const audioCache = new Map();
   let currentAudio = null;
   let lastFallbackToastAt = new Map();
 
   function getAudioPath(letter) {
     return `${AUDIO_BASE_PATH}${letter.audioFile}`;
+  }
+
+  function getNameAudioPath(letter) {
+    return letter.nameAudioFile ? `${AUDIO_BASE_PATH}${letter.nameAudioFile}` : null;
   }
 
   function stop() {
@@ -29,27 +33,31 @@ export function createAudioManager({ onFallback = null } = {}) {
     }
   }
 
-  function notifyFallback(letter, reason, forceToast = false) {
+  function notifyFallback(letter, cacheKey, reason, forceToast = false) {
     if (typeof onFallback !== "function") return;
     const now = Date.now();
-    const last = lastFallbackToastAt.get(letter.id) || 0;
+    const last = lastFallbackToastAt.get(cacheKey) || 0;
     if (forceToast || now - last > 8000) {
-      lastFallbackToastAt.set(letter.id, now);
+      lastFallbackToastAt.set(cacheKey, now);
       onFallback(letter, reason);
     }
   }
 
-  function loadAndPlay(letter, { forceToast = false } = {}) {
+  function loadAndPlayKey(cacheKey, filePath, letter, { forceToast = false } = {}) {
     stop();
 
-    if (typeof Audio === "undefined") {
-      missingIds.add(letter.id);
-      notifyFallback(letter, "unsupported", forceToast);
+    if (!filePath) {
       return Promise.resolve({ ok: false, reason: "unsupported" });
     }
 
-    if (missingIds.has(letter.id)) {
-      notifyFallback(letter, "missing", forceToast);
+    if (typeof Audio === "undefined") {
+      missingKeys.add(cacheKey);
+      notifyFallback(letter, cacheKey, "unsupported", forceToast);
+      return Promise.resolve({ ok: false, reason: "unsupported" });
+    }
+
+    if (missingKeys.has(cacheKey)) {
+      notifyFallback(letter, cacheKey, "missing", forceToast);
       return Promise.resolve({ ok: false, reason: "missing" });
     }
 
@@ -61,12 +69,12 @@ export function createAudioManager({ onFallback = null } = {}) {
         resolve(result);
       };
 
-      let audio = audioCache.get(letter.id);
+      let audio = audioCache.get(cacheKey);
       if (!audio) {
         audio = new Audio();
         audio.preload = "none";
-        audio.src = getAudioPath(letter);
-        audioCache.set(letter.id, audio);
+        audio.src = filePath;
+        audioCache.set(cacheKey, audio);
       } else {
         try {
           audio.currentTime = 0;
@@ -79,11 +87,11 @@ export function createAudioManager({ onFallback = null } = {}) {
 
       const onError = () => {
         cleanup();
-        missingIds.add(letter.id);
-        readyIds.delete(letter.id);
-        audioCache.delete(letter.id);
+        missingKeys.add(cacheKey);
+        readyKeys.delete(cacheKey);
+        audioCache.delete(cacheKey);
         if (currentAudio === audio) currentAudio = null;
-        notifyFallback(letter, "missing", forceToast);
+        notifyFallback(letter, cacheKey, "missing", forceToast);
         finish({ ok: false, reason: "missing" });
       };
 
@@ -104,8 +112,8 @@ export function createAudioManager({ onFallback = null } = {}) {
       if (playPromise && typeof playPromise.then === "function") {
         playPromise
           .then(() => {
-            readyIds.add(letter.id);
-            missingIds.delete(letter.id);
+            readyKeys.add(cacheKey);
+            missingKeys.delete(cacheKey);
             finish({ ok: true });
           })
           .catch((err) => {
@@ -113,45 +121,61 @@ export function createAudioManager({ onFallback = null } = {}) {
             if (currentAudio === audio) currentAudio = null;
             const isAutoplayBlock = err && err.name === "NotAllowedError";
             if (isAutoplayBlock) {
-              notifyFallback(letter, "autoplay", forceToast);
+              notifyFallback(letter, cacheKey, "autoplay", forceToast);
               finish({ ok: false, reason: "autoplay" });
             } else {
-              missingIds.add(letter.id);
-              readyIds.delete(letter.id);
-              audioCache.delete(letter.id);
-              notifyFallback(letter, "missing", forceToast);
+              missingKeys.add(cacheKey);
+              readyKeys.delete(cacheKey);
+              audioCache.delete(cacheKey);
+              notifyFallback(letter, cacheKey, "missing", forceToast);
               finish({ ok: false, reason: "missing" });
             }
           });
       } else {
-        readyIds.add(letter.id);
+        readyKeys.add(cacheKey);
         finish({ ok: true });
       }
     });
   }
 
   function playLetter(letter) {
-    return loadAndPlay(letter, { forceToast: false });
+    return loadAndPlayKey(letter.id, getAudioPath(letter), letter, { forceToast: false });
+  }
+
+  function playLetterName(letter) {
+    if (!letter.nameAudioFile) {
+      return Promise.resolve({ ok: false, reason: "missing" });
+    }
+    return loadAndPlayKey(`name:${letter.id}`, getNameAudioPath(letter), letter, { forceToast: false });
   }
 
   function testClip(letter) {
-    // Clear cached failure so a user who just added the .m4a can re-verify immediately
-    missingIds.delete(letter.id);
+    missingKeys.delete(letter.id);
     audioCache.delete(letter.id);
-    return loadAndPlay(letter, { forceToast: false });
+    return loadAndPlayKey(letter.id, getAudioPath(letter), letter, { forceToast: false });
+  }
+
+  function testNameClip(letter) {
+    const key = `name:${letter.id}`;
+    missingKeys.delete(key);
+    audioCache.delete(key);
+    return loadAndPlayKey(key, getNameAudioPath(letter), letter, { forceToast: false });
   }
 
   function getStatus(letterId) {
-    if (readyIds.has(letterId)) return "ready";
-    if (missingIds.has(letterId)) return "missing";
+    if (readyKeys.has(letterId)) return "ready";
+    if (missingKeys.has(letterId)) return "missing";
     return "untested";
   }
 
   return {
     playLetter,
+    playLetterName,
     testClip,
+    testNameClip,
     getStatus,
     getAudioPath,
+    getNameAudioPath,
     stop
   };
 }

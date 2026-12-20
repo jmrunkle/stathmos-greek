@@ -9,8 +9,13 @@
     "phoneme": "/a/",
     "cue": "as in father",
     "note": "Short or long open 'a' sound; uppercase mirrors Latin A.",
-    "lookalikes": ["delta", "lambda", "omicron"],
-    "audioFile": "alpha.m4a"
+    "lookalikes": [
+      "delta",
+      "lambda",
+      "omicron"
+    ],
+    "audioFile": "alpha.m4a",
+    "nameAudioFile": "names/alpha.m4a"
   },
   {
     "id": "epsilon",
@@ -22,8 +27,14 @@
     "phoneme": "/e/",
     "cue": "as in met",
     "note": "Always short 'e'. Lowercase looks like a curved backwards 3.",
-    "lookalikes": ["sigma", "omicron", "eta", "xi"],
-    "audioFile": "epsilon.m4a"
+    "lookalikes": [
+      "sigma",
+      "omicron",
+      "eta",
+      "xi"
+    ],
+    "audioFile": "epsilon.m4a",
+    "nameAudioFile": "names/epsilon.m4a"
   },
   {
     "id": "iota",
@@ -35,8 +46,14 @@
     "phoneme": "/i/",
     "cue": "as in machine (or short pin)",
     "note": "No dot on the lowercase iota! Don't confuse it with a tiny tau or lambda.",
-    "lookalikes": ["tau", "lambda", "rho", "gamma"],
-    "audioFile": "iota.m4a"
+    "lookalikes": [
+      "tau",
+      "lambda",
+      "rho",
+      "gamma"
+    ],
+    "audioFile": "iota.m4a",
+    "nameAudioFile": "names/iota.m4a"
   },
   {
     "id": "omicron",
@@ -48,8 +65,14 @@
     "phoneme": "/o/",
     "cue": "as in obey (or short pot)",
     "note": "Literally 'little o'. Distinct from omega (ω) and theta (θ).",
-    "lookalikes": ["theta", "sigma", "omega", "alpha"],
-    "audioFile": "omicron.m4a"
+    "lookalikes": [
+      "theta",
+      "sigma",
+      "omega",
+      "alpha"
+    ],
+    "audioFile": "omicron.m4a",
+    "nameAudioFile": "names/omicron.m4a"
   },
   {
     "id": "tau",
@@ -61,8 +84,14 @@
     "phoneme": "/t/",
     "cue": "as in top",
     "note": "Short, flat-topped lowercase τ sits inside the x-height, unlike taller Latin t.",
-    "lookalikes": ["gamma", "pi", "iota", "upsilon"],
-    "audioFile": "tau.m4a"
+    "lookalikes": [
+      "gamma",
+      "pi",
+      "iota",
+      "upsilon"
+    ],
+    "audioFile": "tau.m4a",
+    "nameAudioFile": "names/tau.m4a"
   },
   {
     "id": "kappa",
@@ -74,8 +103,14 @@
     "phoneme": "/k/",
     "cue": "as in king",
     "note": "Crisp unaspirated /k/. Lowercase κ stays compact within the x-height.",
-    "lookalikes": ["chi", "nu", "upsilon", "mu"],
-    "audioFile": "kappa.m4a"
+    "lookalikes": [
+      "chi",
+      "nu",
+      "upsilon",
+      "mu"
+    ],
+    "audioFile": "kappa.m4a",
+    "nameAudioFile": "names/kappa.m4a"
   },
   {
     "id": "beta",
@@ -87,8 +122,14 @@
     "phoneme": "/b/",
     "cue": "as in boy",
     "note": "Classical/early Koine stop /b/ (later fricative /v/). Descender dips below the line.",
-    "lookalikes": ["rho", "phi", "theta", "pi"],
-    "audioFile": "beta.m4a"
+    "lookalikes": [
+      "rho",
+      "phi",
+      "theta",
+      "pi"
+    ],
+    "audioFile": "beta.m4a",
+    "nameAudioFile": "names/beta.m4a"
   },
   {
     "id": "eta",
@@ -100,8 +141,14 @@
     "phoneme": "/eː/",
     "cue": "as in hey (long e)",
     "note": "False friend! Uppercase Η is a long vowel, NOT /h/; lowercase η is NOT /n/.",
-    "lookalikes": ["nu", "mu", "upsilon", "pi"],
-    "audioFile": "eta.m4a"
+    "lookalikes": [
+      "nu",
+      "mu",
+      "upsilon",
+      "pi"
+    ],
+    "audioFile": "eta.m4a",
+    "nameAudioFile": "names/eta.m4a"
   },
   {
     "id": "nu",
@@ -113,8 +160,14 @@
     "phoneme": "/n/",
     "cue": "as in net",
     "note": "False friend! Lowercase ν has a sharp point and sounds like /n/, NOT /v/.",
-    "lookalikes": ["upsilon", "gamma", "eta", "chi"],
-    "audioFile": "nu.m4a"
+    "lookalikes": [
+      "upsilon",
+      "gamma",
+      "eta",
+      "chi"
+    ],
+    "audioFile": "nu.m4a",
+    "nameAudioFile": "names/nu.m4a"
   },
   {
     "id": "rho",
@@ -126,8 +179,14 @@
     "phoneme": "/r/",
     "cue": "rolled/tapped r as in Spanish pero",
     "note": "False friend! Looks like Latin P/p, but it is always /r/.",
-    "lookalikes": ["pi", "beta", "phi", "omicron"],
-    "audioFile": "rho.m4a"
+    "lookalikes": [
+      "pi",
+      "beta",
+      "phi",
+      "omicron"
+    ],
+    "audioFile": "rho.m4a",
+    "nameAudioFile": "names/rho.m4a"
   },
   {
     "id": "chi",
@@ -139,8 +198,14 @@
     "phoneme": "/x/",
     "cue": "as in Bach or Scottish loch (or aspirated /kʰ/)",
     "note": "False friend! Looks like Latin X/x, but it is a breathy /x/ or /kʰ/, never /ks/.",
-    "lookalikes": ["kappa", "gamma", "nu", "xi"],
-    "audioFile": "chi.m4a"
+    "lookalikes": [
+      "kappa",
+      "gamma",
+      "nu",
+      "xi"
+    ],
+    "audioFile": "chi.m4a",
+    "nameAudioFile": "names/chi.m4a"
   },
   {
     "id": "lambda",
@@ -152,8 +217,14 @@
     "phoneme": "/l/",
     "cue": "as in lamp",
     "note": "Uppercase Λ is an open tent (no crossbar, unlike Α or Δ).",
-    "lookalikes": ["delta", "alpha", "gamma", "chi"],
-    "audioFile": "lambda.m4a"
+    "lookalikes": [
+      "delta",
+      "alpha",
+      "gamma",
+      "chi"
+    ],
+    "audioFile": "lambda.m4a",
+    "nameAudioFile": "names/lambda.m4a"
   },
   {
     "id": "mu",
@@ -165,8 +236,14 @@
     "phoneme": "/m/",
     "cue": "as in mother",
     "note": "Lowercase μ has a long left tail dipping below the baseline.",
-    "lookalikes": ["eta", "upsilon", "nu", "pi"],
-    "audioFile": "mu.m4a"
+    "lookalikes": [
+      "eta",
+      "upsilon",
+      "nu",
+      "pi"
+    ],
+    "audioFile": "mu.m4a",
+    "nameAudioFile": "names/mu.m4a"
   },
   {
     "id": "sigma",
@@ -178,8 +255,14 @@
     "phoneme": "/s/",
     "cue": "as in sun",
     "note": "Uses σ inside words and final ς at the end of a word. Same /s/ sound.",
-    "lookalikes": ["omicron", "epsilon", "zeta", "delta"],
-    "audioFile": "sigma.m4a"
+    "lookalikes": [
+      "omicron",
+      "epsilon",
+      "zeta",
+      "delta"
+    ],
+    "audioFile": "sigma.m4a",
+    "nameAudioFile": "names/sigma.m4a"
   },
   {
     "id": "pi",
@@ -191,8 +274,14 @@
     "phoneme": "/p/",
     "cue": "as in pen",
     "note": "Uppercase Π is a square doorway; lowercase π is familiar from geometry.",
-    "lookalikes": ["rho", "eta", "tau", "omega"],
-    "audioFile": "pi.m4a"
+    "lookalikes": [
+      "rho",
+      "eta",
+      "tau",
+      "omega"
+    ],
+    "audioFile": "pi.m4a",
+    "nameAudioFile": "names/pi.m4a"
   },
   {
     "id": "delta",
@@ -204,8 +293,14 @@
     "phoneme": "/d/",
     "cue": "as in door",
     "note": "Uppercase Δ is a closed triangle; lowercase δ looks like an upright looping note.",
-    "lookalikes": ["lambda", "alpha", "sigma", "theta"],
-    "audioFile": "delta.m4a"
+    "lookalikes": [
+      "lambda",
+      "alpha",
+      "sigma",
+      "theta"
+    ],
+    "audioFile": "delta.m4a",
+    "nameAudioFile": "names/delta.m4a"
   },
   {
     "id": "gamma",
@@ -217,8 +312,14 @@
     "phoneme": "/g/",
     "cue": "hard g as in go",
     "note": "Lowercase γ drops a looped tail below the line; watch it against ν and υ.",
-    "lookalikes": ["nu", "upsilon", "tau", "chi"],
-    "audioFile": "gamma.m4a"
+    "lookalikes": [
+      "nu",
+      "upsilon",
+      "tau",
+      "chi"
+    ],
+    "audioFile": "gamma.m4a",
+    "nameAudioFile": "names/gamma.m4a"
   },
   {
     "id": "theta",
@@ -230,8 +331,14 @@
     "phoneme": "/θ/",
     "cue": "as in thin (or aspirated /tʰ/)",
     "note": "An oval crossed through the middle—distinguish from omicron (ο) and phi (φ).",
-    "lookalikes": ["omicron", "phi", "beta", "delta"],
-    "audioFile": "theta.m4a"
+    "lookalikes": [
+      "omicron",
+      "phi",
+      "beta",
+      "delta"
+    ],
+    "audioFile": "theta.m4a",
+    "nameAudioFile": "names/theta.m4a"
   },
   {
     "id": "phi",
@@ -243,8 +350,14 @@
     "phoneme": "/f/",
     "cue": "as in photo (or aspirated /pʰ/)",
     "note": "Vertical stroke pierces through the circle—compare with theta (θ) and psi (ψ).",
-    "lookalikes": ["theta", "psi", "rho", "beta"],
-    "audioFile": "phi.m4a"
+    "lookalikes": [
+      "theta",
+      "psi",
+      "rho",
+      "beta"
+    ],
+    "audioFile": "phi.m4a",
+    "nameAudioFile": "names/phi.m4a"
   },
   {
     "id": "upsilon",
@@ -256,8 +369,14 @@
     "phoneme": "/y/",
     "cue": "rounded lips saying 'ee' (as in French tu / German über)",
     "note": "Lowercase υ has a rounded bottom bowl; ν comes to a crisp V-point.",
-    "lookalikes": ["nu", "gamma", "mu", "omega"],
-    "audioFile": "upsilon.m4a"
+    "lookalikes": [
+      "nu",
+      "gamma",
+      "mu",
+      "omega"
+    ],
+    "audioFile": "upsilon.m4a",
+    "nameAudioFile": "names/upsilon.m4a"
   },
   {
     "id": "omega",
@@ -269,8 +388,14 @@
     "phoneme": "/oː/",
     "cue": "as in more (long open o)",
     "note": "Literally 'big o'. Lowercase ω looks like a rounded w, not an English /w/ sound!",
-    "lookalikes": ["omicron", "upsilon", "pi", "sigma"],
-    "audioFile": "omega.m4a"
+    "lookalikes": [
+      "omicron",
+      "upsilon",
+      "pi",
+      "sigma"
+    ],
+    "audioFile": "omega.m4a",
+    "nameAudioFile": "names/omega.m4a"
   },
   {
     "id": "zeta",
@@ -282,8 +407,14 @@
     "phoneme": "/dz/",
     "cue": "as in adze or zoo",
     "note": "One loop on lowercase ζ (compare with xi ξ, which has two loops).",
-    "lookalikes": ["xi", "sigma", "epsilon", "delta"],
-    "audioFile": "zeta.m4a"
+    "lookalikes": [
+      "xi",
+      "sigma",
+      "epsilon",
+      "delta"
+    ],
+    "audioFile": "zeta.m4a",
+    "nameAudioFile": "names/zeta.m4a"
   },
   {
     "id": "xi",
@@ -295,8 +426,14 @@
     "phoneme": "/ks/",
     "cue": "as in box",
     "note": "Three parallel bars in uppercase Ξ; lowercase ξ curls with a double wave.",
-    "lookalikes": ["zeta", "epsilon", "chi", "psi"],
-    "audioFile": "xi.m4a"
+    "lookalikes": [
+      "zeta",
+      "epsilon",
+      "chi",
+      "psi"
+    ],
+    "audioFile": "xi.m4a",
+    "nameAudioFile": "names/xi.m4a"
   },
   {
     "id": "psi",
@@ -308,8 +445,14 @@
     "phoneme": "/ps/",
     "cue": "as in lapse or psalm",
     "note": "Shaped like a trident; keep both /p/ and /s/ audible at the start of syllables.",
-    "lookalikes": ["phi", "upsilon", "chi", "xi"],
-    "audioFile": "psi.m4a"
+    "lookalikes": [
+      "phi",
+      "upsilon",
+      "chi",
+      "xi"
+    ],
+    "audioFile": "psi.m4a",
+    "nameAudioFile": "names/psi.m4a"
   },
   {
     "id": "diphthong_ai",
@@ -322,8 +465,14 @@
     "phoneme": "/aɪ/",
     "cue": "as in aisle",
     "note": "Very common diphthong (e.g., καί 'and'). Smooth /a/ gliding into /i/.",
-    "lookalikes": ["diphthong_ei", "diphthong_oi", "diphthong_au", "diphthong_ui"],
-    "audioFile": "diphthongs/ai.m4a"
+    "lookalikes": [
+      "diphthong_ei",
+      "diphthong_oi",
+      "diphthong_au",
+      "diphthong_ui"
+    ],
+    "audioFile": "diphthongs/ai.m4a",
+    "nameAudioFile": null
   },
   {
     "id": "diphthong_au",
@@ -336,8 +485,14 @@
     "phoneme": "/aʊ/",
     "cue": "as in house (or kraut)",
     "note": "Open /a/ gliding into rounded /u/ (distinct from modern Greek /av/ or /af/).",
-    "lookalikes": ["diphthong_eu", "diphthong_eu_eta", "diphthong_ou", "diphthong_ai"],
-    "audioFile": "diphthongs/au.m4a"
+    "lookalikes": [
+      "diphthong_eu",
+      "diphthong_eu_eta",
+      "diphthong_ou",
+      "diphthong_ai"
+    ],
+    "audioFile": "diphthongs/au.m4a",
+    "nameAudioFile": null
   },
   {
     "id": "diphthong_ei",
@@ -350,8 +505,14 @@
     "phoneme": "/eɪ/",
     "cue": "as in eight",
     "note": "Bright 'ey' sound (e.g., εἰ 'if', εἰς 'into'). Contrast with αι (/aɪ/).",
-    "lookalikes": ["diphthong_ai", "diphthong_oi", "diphthong_eu", "diphthong_ui"],
-    "audioFile": "diphthongs/ei.m4a"
+    "lookalikes": [
+      "diphthong_ai",
+      "diphthong_oi",
+      "diphthong_eu",
+      "diphthong_ui"
+    ],
+    "audioFile": "diphthongs/ei.m4a",
+    "nameAudioFile": null
   },
   {
     "id": "diphthong_eu",
@@ -364,8 +525,14 @@
     "phoneme": "/eu/",
     "cue": "as in feud (eh-oo)",
     "note": "Short /e/ gliding quickly into /u/ (e.g., εὖ 'well').",
-    "lookalikes": ["diphthong_eu_eta", "diphthong_au", "diphthong_ou", "diphthong_ei"],
-    "audioFile": "diphthongs/eu.m4a"
+    "lookalikes": [
+      "diphthong_eu_eta",
+      "diphthong_au",
+      "diphthong_ou",
+      "diphthong_ei"
+    ],
+    "audioFile": "diphthongs/eu.m4a",
+    "nameAudioFile": null
   },
   {
     "id": "diphthong_eu_eta",
@@ -378,8 +545,14 @@
     "phoneme": "/eːu/",
     "cue": "as in feud (long ay-oo)",
     "note": "Longer first vowel than ευ—often appears as an augmented verb beginning.",
-    "lookalikes": ["diphthong_eu", "diphthong_au", "diphthong_ou", "diphthong_ui"],
-    "audioFile": "diphthongs/eu-eta.m4a"
+    "lookalikes": [
+      "diphthong_eu",
+      "diphthong_au",
+      "diphthong_ou",
+      "diphthong_ui"
+    ],
+    "audioFile": "diphthongs/eu-eta.m4a",
+    "nameAudioFile": null
   },
   {
     "id": "diphthong_oi",
@@ -392,8 +565,14 @@
     "phoneme": "/ɔɪ/",
     "cue": "as in oil",
     "note": "Clear 'oy' sound (e.g., οἱ 'the' plural). Distinguish from ου (/uː/).",
-    "lookalikes": ["diphthong_ou", "diphthong_ai", "diphthong_ei", "diphthong_ui"],
-    "audioFile": "diphthongs/oi.m4a"
+    "lookalikes": [
+      "diphthong_ou",
+      "diphthong_ai",
+      "diphthong_ei",
+      "diphthong_ui"
+    ],
+    "audioFile": "diphthongs/oi.m4a",
+    "nameAudioFile": null
   },
   {
     "id": "diphthong_ou",
@@ -406,8 +585,14 @@
     "phoneme": "/uː/",
     "cue": "as in soup",
     "note": "Long pure /uː/ sound (e.g., οὐ 'not', μου 'my'). Never pronounce as 'ow'.",
-    "lookalikes": ["diphthong_oi", "diphthong_au", "diphthong_eu", "diphthong_ui"],
-    "audioFile": "diphthongs/ou.m4a"
+    "lookalikes": [
+      "diphthong_oi",
+      "diphthong_au",
+      "diphthong_eu",
+      "diphthong_ui"
+    ],
+    "audioFile": "diphthongs/ou.m4a",
+    "nameAudioFile": null
   },
   {
     "id": "diphthong_ui",
@@ -420,7 +605,13 @@
     "phoneme": "/wi/",
     "cue": "as in suite",
     "note": "Rare but high-frequency diphthong (e.g., υἱός 'son'). Rounded glide into /i/.",
-    "lookalikes": ["diphthong_oi", "diphthong_ei", "diphthong_ou", "diphthong_ai"],
-    "audioFile": "diphthongs/ui.m4a"
+    "lookalikes": [
+      "diphthong_oi",
+      "diphthong_ei",
+      "diphthong_ou",
+      "diphthong_ai"
+    ],
+    "audioFile": "diphthongs/ui.m4a",
+    "nameAudioFile": null
   }
 ]
