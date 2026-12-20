@@ -320,15 +320,28 @@ function buildHarborSVG(unlockedPorts) {
     "aria-label": "Aegean Voyage Harbor Map connecting Athens, Corinth, Ephesus, Alexandria, Delphi, and Patmos"
   });
 
-  // Subtle decorative Aegean sea wave contours & islands
+  // Soft Gaussian blur filter for floating label backdrop halos
+  const defs = svgEl("defs");
+  const haloFilter = svgEl("filter", {
+    id: "label-halo-blur",
+    x: "-30%",
+    y: "-30%",
+    width: "160%",
+    height: "160%"
+  });
+  haloFilter.appendChild(svgEl("feGaussianBlur", { stdDeviation: "5" }));
+  defs.appendChild(haloFilter);
+  svg.appendChild(defs);
+
+  // Subtle decorative Aegean sea wave contours
   const waves = svgEl("g", { opacity: "0.45", fill: "none", stroke: "#8FB0C6", "stroke-width": "1.5" });
   const wavePaths = [
-    "M 30 70 Q 80 62 130 70 T 230 70",
-    "M 60 305 Q 110 297 160 305 T 260 305",
-    "M 430 62 Q 480 54 530 62 T 630 62",
-    "M 390 318 Q 440 310 490 318 T 590 318",
-    "M 760 80 Q 810 72 860 80 T 960 80",
-    "M 790 310 Q 840 302 890 310 T 980 310"
+    "M 28 72 Q 78 64 128 72 T 228 72",
+    "M 185 335 Q 235 327 285 335 T 385 335",
+    "M 340 58 Q 390 50 440 58 T 540 58",
+    "M 455 325 Q 505 317 555 325 T 655 325",
+    "M 705 64 Q 755 56 805 64 T 905 64",
+    "M 840 330 Q 890 322 940 330 T 1040 330"
   ];
   for (const d of wavePaths) {
     waves.appendChild(svgEl("path", { d }));
@@ -338,21 +351,21 @@ function buildHarborSVG(unlockedPorts) {
   // Stylized Mediterranean landmass silhouettes (subtle parchment tones)
   const lands = svgEl("g", { fill: "#EDE6D6", stroke: "#D5CCB8", "stroke-width": "1.5" });
   lands.appendChild(svgEl("path", {
-    d: "M 0 0 L 230 0 Q 210 55 170 88 Q 140 120 120 165 Q 100 220 45 255 L 0 265 Z"
+    d: "M 0 0 L 210 0 Q 190 48 152 80 Q 112 114 90 156 Q 66 205 28 242 L 0 252 Z"
   }));
   lands.appendChild(svgEl("path", {
-    d: "M 560 0 L 1000 0 L 1000 95 Q 920 105 875 95 Q 815 80 770 40 Z"
+    d: "M 595 0 L 1080 0 L 1080 94 Q 985 102 925 90 Q 845 72 785 38 Q 705 18 595 0 Z"
   }));
   lands.appendChild(svgEl("path", {
-    d: "M 595 370 Q 645 318 720 312 Q 805 308 860 370 Z"
+    d: "M 520 390 Q 570 336 660 328 Q 750 322 815 390 Z"
   }));
   lands.appendChild(svgEl("path", {
-    d: "M 285 268 Q 330 250 375 262 Q 395 292 350 312 Q 295 308 285 268 Z"
+    d: "M 220 278 Q 268 258 318 272 Q 338 302 292 322 Q 232 318 220 278 Z"
   }));
   svg.appendChild(lands);
 
   // Tiny compass rose in bottom-left sea
-  const compass = svgEl("g", { transform: "translate(86, 318)", opacity: "0.55" });
+  const compass = svgEl("g", { transform: "translate(74, 336)", opacity: "0.58" });
   compass.appendChild(svgEl("circle", { cx: 0, cy: 0, r: 22, fill: "none", stroke: "#14365D", "stroke-width": "1" }));
   compass.appendChild(svgEl("path", { d: "M 0 -26 L 4 -4 L 26 0 L 4 4 L 0 26 L -4 4 L -26 0 L -4 -4 Z", fill: "#14365D" }));
   const nLabel = svgEl("text", { x: 0, y: -30, "text-anchor": "middle", fill: "#14365D", "font-size": "9", "font-weight": "700" });
@@ -377,12 +390,13 @@ function buildHarborSVG(unlockedPorts) {
     }));
   }
 
-  // Port medallions & per-letter beacon lanterns
+  // Port medallions, lock icons, beacons, & floating blurred label pills
   for (const port of PORTS) {
     const isUnlocked = unlockedPorts.includes(port.id);
     const isSelected = state.selectedPortId === port.id;
     const progress = getPortProgress(state.profile.cards, state.letters, port.id);
     const allMastered = progress.masteredCount === progress.total && progress.total > 0;
+    const isBelow = (port.labelPos || (port.labelOffset.y > 0 ? "below" : "above")) === "below";
 
     const g = svgEl("g", {
       class: "port-node",
@@ -408,7 +422,7 @@ function buildHarborSVG(unlockedPorts) {
       g.appendChild(svgEl("circle", {
         cx: port.x,
         cy: port.y,
-        r: 34,
+        r: 33,
         fill: "rgba(200, 90, 50, 0.14)",
         stroke: "#C85A32",
         "stroke-width": "2"
@@ -426,29 +440,64 @@ function buildHarborSVG(unlockedPorts) {
       "stroke-width": isSelected ? "3.5" : "2.8"
     }));
 
-    // Port numeral or lock indicator
-    const centerText = svgEl("text", {
-      x: port.x,
-      y: port.y + 6,
-      "text-anchor": "middle",
-      "font-family": "Gentium Plus, Noto Serif, serif",
-      "font-size": isUnlocked ? "18" : "13",
-      "font-weight": "700",
-      fill: !isUnlocked ? "#6B7680" : allMastered ? "#FDF4DA" : "#14365D"
-    });
-    centerText.textContent = isUnlocked ? String(port.id) : "Locked";
-    if (!isUnlocked) {
-      centerText.setAttribute("font-size", "9");
-      centerText.setAttribute("font-family", "Inter, sans-serif");
-      centerText.setAttribute("y", port.y + 3);
+    // Port numeral or crisp vector padlock icon
+    if (isUnlocked) {
+      const centerText = svgEl("text", {
+        x: port.x,
+        y: port.y + 6,
+        "text-anchor": "middle",
+        "font-family": "Gentium Plus, Noto Serif, serif",
+        "font-size": "18",
+        "font-weight": "700",
+        fill: allMastered ? "#FDF4DA" : "#14365D"
+      });
+      centerText.textContent = String(port.id);
+      g.appendChild(centerText);
+    } else {
+      const lockIcon = svgEl("g", {
+        transform: `translate(${port.x}, ${port.y})`,
+        "aria-hidden": "true"
+      });
+      // Padlock shackle
+      lockIcon.appendChild(svgEl("path", {
+        d: "M -5.5 -2 V -5.5 A 5.5 5.5 0 0 1 5.5 -5.5 V -2",
+        fill: "none",
+        stroke: "#556473",
+        "stroke-width": "2.4",
+        "stroke-linecap": "round"
+      }));
+      // Padlock body
+      lockIcon.appendChild(svgEl("rect", {
+        x: -8,
+        y: -2,
+        width: 16,
+        height: 12.5,
+        rx: 2.8,
+        fill: "#556473"
+      }));
+      // Keyhole dot + stem
+      lockIcon.appendChild(svgEl("circle", {
+        cx: 0,
+        cy: 3.3,
+        r: 1.7,
+        fill: "#E4DFD4"
+      }));
+      lockIcon.appendChild(svgEl("rect", {
+        x: -0.9,
+        y: 4.1,
+        width: 1.8,
+        height: 3.4,
+        rx: 0.9,
+        fill: "#E4DFD4"
+      }));
+      g.appendChild(lockIcon);
     }
-    g.appendChild(centerText);
 
-    // Harbor Beacon / Lanterns arc (one lantern per letter in this port)
+    // Harbor Beacon / Lanterns arc (one lantern per item in this port)
     const count = progress.letters.length;
-    const spread = Math.min(20, 95 / Math.max(1, count));
+    const spread = Math.min(18, 118 / Math.max(1, count));
     const startX = port.x - ((count - 1) * spread) / 2;
-    const beaconY = port.labelOffset.y > 0 ? port.y - 38 : port.y + 42;
+    const beaconY = isBelow ? port.y - 42 : port.y + 42;
 
     progress.letters.forEach((letter, idx) => {
       const status = getLetterStatus(state.profile.cards, letter);
@@ -470,7 +519,7 @@ function buildHarborSVG(unlockedPorts) {
       const lantern = svgEl("circle", {
         cx: bx,
         cy: beaconY,
-        r: 5.5,
+        r: 5.2,
         fill,
         stroke,
         "stroke-width": "1.5",
@@ -482,34 +531,65 @@ function buildHarborSVG(unlockedPorts) {
       g.appendChild(lantern);
     });
 
-    // Port name label
-    const labelY = port.y + port.labelOffset.y;
+    // Floating blurred-edge white label backdrop for crisp legibility
+    const pillW = 124;
+    const pillH = 38;
+    const pillX = port.x - pillW / 2;
+    const pillY = isBelow ? port.y + 38 : port.y - 76;
+    const nameY = isBelow ? port.y + 54 : port.y - 60;
+    const subY = isBelow ? port.y + 69 : port.y - 45;
+
+    const labelGroup = svgEl("g", { class: "port-label-group" });
+    // Soft blurred white outer halo
+    labelGroup.appendChild(svgEl("rect", {
+      x: pillX - 5,
+      y: pillY - 3,
+      width: pillW + 10,
+      height: pillH + 6,
+      rx: 16,
+      fill: "#FFFDF8",
+      opacity: "0.92",
+      filter: "url(#label-halo-blur)"
+    }));
+    // Subtle crisp frosted pill background
+    labelGroup.appendChild(svgEl("rect", {
+      x: pillX,
+      y: pillY,
+      width: pillW,
+      height: pillH,
+      rx: 12,
+      fill: "rgba(255, 253, 248, 0.84)",
+      stroke: "rgba(20, 54, 93, 0.09)",
+      "stroke-width": "1"
+    }));
+
     const nameText = svgEl("text", {
       x: port.x,
-      y: labelY,
+      y: nameY,
       "text-anchor": "middle",
       "font-family": "Gentium Plus, Noto Serif, serif",
-      "font-size": "16",
+      "font-size": "15.5",
       "font-weight": "700",
-      fill: isUnlocked ? "#14365D" : "#6B7680"
+      fill: isUnlocked ? "#14365D" : "#4A5968"
     });
     nameText.textContent = port.name;
-    g.appendChild(nameText);
+    labelGroup.appendChild(nameText);
 
     const subText = svgEl("text", {
       x: port.x,
-      y: labelY + 14,
+      y: subY,
       "text-anchor": "middle",
       "font-family": "Inter, sans-serif",
       "font-size": "10.5",
       "font-weight": "600",
-      fill: isUnlocked ? "#566373" : "#8A949E"
+      fill: isUnlocked ? "#3E5063" : "#556473"
     });
     subText.textContent = isUnlocked
       ? `${progress.masteredCount}/${progress.total} mastered`
       : `Port ${port.id - 1} required`;
-    g.appendChild(subText);
+    labelGroup.appendChild(subText);
 
+    g.appendChild(labelGroup);
     svg.appendChild(g);
   }
 
