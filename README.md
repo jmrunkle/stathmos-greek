@@ -8,7 +8,7 @@ Built with vanilla HTML, CSS, and ES6+ JavaScript, with **zero build step** and 
 
 - **The Aegean Voyage (6 Ports):** Progress sequentially across **Athens**, **Corinth**, **Ephesus**, **Alexandria**, **Delphi**, and **Patmos** (8 Greek vowel diphthongs). Per-item harbor beacon lanterns light up as each letter or diphthong reaches `Mastered`. The daily new-card setting is a **recommendation / session batch size only**—you can always keep learning new letters and unlocking ports at your own pace.
 - **Sound-First Pedagogy:** Drills prioritize the phoneme (`/k/`, `/g/`, `/a/`) and audio over letter names (*Show Letter Names* toggle is off by default in Settings).
-- **Paired-to-Split SRS Lifecycle:** Letters start paired (`Δ δ`, or `Σ σ ς` for Sigma). When a paired card reaches an interval of **3+ days**, it automatically splits into independent Majuscule, Minuscule (and Final for Sigma) cards initialized at 1 day. Split cards reach **Mastered** at **14+ days**.
+- **Paired-to-Split SRS Lifecycle:** Letters start paired (`Δ δ`, or `Σ σ ς` for Sigma). When a paired card reaches an interval of **3+ days**, it automatically splits into independent Majuscule, Minuscule (and Final for Sigma) cards initialized at 1 day. Split cards reach **Mastered** at **14+ days**. Review intervals are capped at **7 days** until a card completes **5 scheduled passes**, with a **30-day maximum** overall; reviewing a card early pushes it out by the same interval from today without inflating the delay.
 - **6 Exercise Modes:**
   1. **Sound-Out** (`Letter → Phoneme`) with binary self-grading (**Not Yet / Knew It**).
   2. **Sound Match** (`Letter → 3 Auto-Play Phonemes`) with sequential highlight and separate Listen / Choose buttons.

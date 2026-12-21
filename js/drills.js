@@ -127,9 +127,12 @@ function buildGradingRow(card, onGrade) {
   const intervals = previewIntervals(card);
   const row = el("div", "grade-row");
 
+  const goodSub = intervals.isEarly
+    ? `${formatInterval(intervals.good)} · early`
+    : formatInterval(intervals.good);
   const buttons = [
     { grade: "again", label: "Not Yet", key: "1", sub: formatInterval(intervals.again), cls: "grade-again" },
-    { grade: "good", label: "Knew It", key: "2", sub: formatInterval(intervals.good), cls: "grade-good" }
+    { grade: "good", label: "Knew It", key: "2", sub: goodSub, cls: "grade-good" }
   ];
 
   for (const b of buttons) {

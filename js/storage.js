@@ -3,7 +3,14 @@
  * and JSON import/export.
  */
 
-import { DEFAULT_SETTINGS, createCard, createInitialCards } from "./srs.js";
+import {
+  DEFAULT_SETTINGS,
+  MAX_INTERVAL_DAYS,
+  addDaysISO,
+  createCard,
+  createInitialCards,
+  getTodayISO
+} from "./srs.js";
 
 const LEGACY_PROFILE_KEYS = [
   { id: "jason", name: "Jason" },
@@ -247,9 +254,12 @@ function normalizeCard(raw, fallbackId, lettersById) {
   const form = VALID_FORMS.has(raw.form) ? raw.form : (id.split(":")[1] || "paired");
   if (!VALID_FORMS.has(form)) return null;
   const state = VALID_STATES.has(raw.state) ? raw.state : "new";
-  const intervalDays = Number.isFinite(raw.intervalDays) && raw.intervalDays >= 0 ? Math.round(raw.intervalDays) : 0;
+  const rawInterval = Number.isFinite(raw.intervalDays) && raw.intervalDays >= 0 ? Math.round(raw.intervalDays) : 0;
+  const intervalDays = Math.min(MAX_INTERVAL_DAYS, rawInterval);
   const ease = Number.isFinite(raw.ease) ? Math.min(4.0, Math.max(1.3, Number(raw.ease.toFixed(2)))) : 2.5;
-  const dueDate = typeof raw.dueDate === "string" && /^\d{4}-\d{2}-\d{2}$/.test(raw.dueDate) ? raw.dueDate : null;
+  const maxDue = addDaysISO(getTodayISO(), MAX_INTERVAL_DAYS);
+  const rawDue = typeof raw.dueDate === "string" && /^\d{4}-\d{2}-\d{2}$/.test(raw.dueDate) ? raw.dueDate : null;
+  const dueDate = rawDue && rawDue > maxDue ? maxDue : rawDue;
   const reps = Number.isFinite(raw.reps) && raw.reps >= 0 ? Math.round(raw.reps) : 0;
   const missCount = Number.isFinite(raw.missCount) && raw.missCount >= 0 ? Math.round(raw.missCount) : 0;
 

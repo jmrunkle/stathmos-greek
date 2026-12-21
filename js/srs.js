@@ -78,6 +78,10 @@ export const DEFAULT_SETTINGS = {
   unlockAllPorts: false
 };
 
+export const MAX_INTERVAL_EARLY_REPS = 7;
+export const MATURE_REPS_THRESHOLD = 5;
+export const MAX_INTERVAL_DAYS = 30;
+
 export function getTodayISO(date = new Date()) {
   const y = date.getFullYear();
   const m = String(date.getMonth() + 1).padStart(2, "0");
@@ -127,28 +131,38 @@ export function createInitialCards(letters) {
   return cards;
 }
 
-export function computeNextInterval(card, grade) {
+export function isEarlyReview(card, todayStr = getTodayISO()) {
+  return Boolean(card && card.state !== "new" && card.dueDate && todayStr < card.dueDate);
+}
+
+export function computeNextInterval(card, grade, todayStr = getTodayISO()) {
   if (grade === "again") {
     return 0;
   }
+  if (isEarlyReview(card, todayStr)) {
+    return Math.min(MAX_INTERVAL_DAYS, Math.max(1, card.intervalDays));
+  }
+  let raw;
   if (grade === "hard") {
-    return Math.max(1, Math.round(card.intervalDays * 1.2));
+    raw = Math.max(1, Math.round(card.intervalDays * 1.2));
+  } else if (card.reps === 0) {
+    raw = 1;
+  } else if (card.reps === 1) {
+    raw = 3;
+  } else {
+    raw = Math.max(card.intervalDays + 1, Math.round(card.intervalDays * card.ease));
   }
-  // grade === "good"
-  if (card.reps === 0) {
-    return 1;
-  }
-  if (card.reps === 1) {
-    return 3;
-  }
-  return Math.max(card.intervalDays + 1, Math.round(card.intervalDays * card.ease));
+  const nextReps = card.reps + 1;
+  const cap = nextReps < MATURE_REPS_THRESHOLD ? MAX_INTERVAL_EARLY_REPS : MAX_INTERVAL_DAYS;
+  return Math.min(cap, raw);
 }
 
-export function previewIntervals(card) {
+export function previewIntervals(card, todayStr = getTodayISO()) {
   return {
     again: 0,
-    hard: computeNextInterval(card, "hard"),
-    good: computeNextInterval(card, "good")
+    hard: computeNextInterval(card, "hard", todayStr),
+    good: computeNextInterval(card, "good", todayStr),
+    isEarly: isEarlyReview(card, todayStr)
   };
 }
 
@@ -178,7 +192,8 @@ export function reviewCard(cards, cardId, grade, lettersById, todayStr = getToda
 
   const nextCards = { ...cards };
   const prevState = existing.state;
-  const intervalDays = computeNextInterval(existing, grade);
+  const early = isEarlyReview(existing, todayStr);
+  const intervalDays = computeNextInterval(existing, grade, todayStr);
 
   let nextEase = existing.ease;
   let nextReps = existing.reps;
@@ -197,6 +212,9 @@ export function reviewCard(cards, cardId, grade, lettersById, todayStr = getToda
     nextState = existing.form === "paired" ? "learning" : "split";
     dueDate = todayStr;
     requeue = true;
+  } else if (early) {
+    // Early practice before due date: push out by the same interval from today without inflating reps/interval
+    dueDate = addDaysISO(todayStr, intervalDays);
   } else {
     if (grade === "hard") {
       nextEase = Math.max(1.3, Number((existing.ease - 0.1).toFixed(2)));
