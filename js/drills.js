@@ -1039,7 +1039,8 @@ export function renderBlendingBoard(container, { blends, unlockedPorts, lettersB
       tileTrack.style.setProperty("--blend-gap", `${gapPx}px`);
       const merged = blendValue >= 75;
       tileTrack.classList.toggle("is-blended", merged);
-      toggleBtn.textContent = merged ? "Separate Tiles  [Space]" : "Blend Together  [Space]";
+      const blendShortcut = item.audioFile ? "[B]" : "[Space]";
+      toggleBtn.textContent = merged ? `Separate Tiles  ${blendShortcut}` : `Blend Together  ${blendShortcut}`;
     };
 
     const letterFeedback = el("div", "blend-letter-readout", {
@@ -1126,6 +1127,21 @@ export function renderBlendingBoard(container, { blends, unlockedPorts, lettersB
     renderHint();
 
     const controlsRow = el("div", "blend-controls-row");
+    if (item.audioFile) {
+      const playBlendBtn = el("button", "btn btn-terracotta", {
+        type: "button",
+        text: "🔊 Play Syllable  [Space]",
+        onClick: async () => {
+          const res = await audio.playBlend(item);
+          if (res.ok) {
+            letterFeedback.textContent = `${item.greek}  →  ${item.guide} (${item.phonemes})`;
+          } else {
+            letterFeedback.textContent = `${item.greek}  →  ${item.guide} (${item.phonemes}) — audio missing`;
+          }
+        }
+      });
+      controlsRow.appendChild(playBlendBtn);
+    }
     controlsRow.appendChild(toggleBtn);
     controlsRow.appendChild(revealHintBtn);
     boardCard.appendChild(controlsRow);
@@ -1172,14 +1188,27 @@ export function renderBlendingBoard(container, { blends, unlockedPorts, lettersB
   return {
     handleKey(e) {
       if (filteredList.length === 0) return false;
-      if (e.code === "Space") {
-        e.preventDefault();
+      const current = filteredList[index];
+      const toggleBlend = () => {
         blendValue = blendValue >= 75 ? 0 : 100;
         const slider = boardCard.querySelector(".blend-slider");
         if (slider) {
           slider.value = String(blendValue);
           slider.dispatchEvent(new Event("input"));
         }
+      };
+      if (e.code === "Space") {
+        e.preventDefault();
+        if (current && current.audioFile) {
+          audio.playBlend(current);
+        } else {
+          toggleBlend();
+        }
+        return true;
+      }
+      if (e.key === "b" || e.key === "B") {
+        e.preventDefault();
+        toggleBlend();
         return true;
       }
       if (e.key === "ArrowRight") {

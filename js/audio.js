@@ -23,6 +23,10 @@ export function createAudioManager({ onFallback = null } = {}) {
     return letter.nameAudioFile ? `${AUDIO_BASE_PATH}${letter.nameAudioFile}?v=${AUDIO_VERSION}` : null;
   }
 
+  function getBlendAudioPath(blend) {
+    return blend && blend.audioFile ? `${AUDIO_BASE_PATH}${blend.audioFile}?v=${AUDIO_VERSION}` : null;
+  }
+
   function stop() {
     if (cancelPendingWait) {
       const cancel = cancelPendingWait;
@@ -184,6 +188,19 @@ export function createAudioManager({ onFallback = null } = {}) {
     return loadAndPlayKey(`name:${letter.id}`, getNameAudioPath(letter), letter, { forceToast: false, waitForEnd: false });
   }
 
+  function playBlend(blend) {
+    const blendPath = getBlendAudioPath(blend);
+    if (!blendPath) {
+      return Promise.resolve({ ok: false, reason: "missing" });
+    }
+    const fallbackMeta = {
+      id: `blend:${blend.id}`,
+      audioFile: blend.audioFile,
+      phoneme: blend.phonemes || blend.guide || blend.greek
+    };
+    return loadAndPlayKey(`blend:${blend.id}`, blendPath, fallbackMeta, { forceToast: false, waitForEnd: false });
+  }
+
   function testClip(letter) {
     missingKeys.delete(letter.id);
     audioCache.delete(letter.id);
@@ -207,11 +224,13 @@ export function createAudioManager({ onFallback = null } = {}) {
     playLetter,
     playLetterUntilEnded,
     playLetterName,
+    playBlend,
     testClip,
     testNameClip,
     getStatus,
     getAudioPath,
     getNameAudioPath,
+    getBlendAudioPath,
     stop
   };
 }
