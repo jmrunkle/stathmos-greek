@@ -523,8 +523,8 @@
     "port": 6,
     "kind": "diphthong",
     "phoneme": "/eu/",
-    "cue": "as in feud (eh-oo)",
-    "note": "Short /e/ gliding quickly into /u/ (e.g., εὖ 'well').",
+    "cue": "eh-oo (met + oo, as in Spanish Europa)",
+    "note": "Short ε (/e/) gliding directly into /u/ with no 'y' glide (unlike English 'feud'). E.g., εὖ ('well').",
     "lookalikes": [
       "diphthong_eu_eta",
       "diphthong_au",
@@ -543,8 +543,8 @@
     "port": 6,
     "kind": "diphthong",
     "phoneme": "/eːu/",
-    "cue": "as in feud (long ay-oo)",
-    "note": "Longer first vowel than ευ—often appears as an augmented verb beginning.",
+    "cue": "ehh-oo (long η + oo)",
+    "note": "Hold the opening vowel (η) noticeably longer than in ευ before gliding into /u/. Common on augmented verbs (e.g., ηὗρον).",
     "lookalikes": [
       "diphthong_eu",
       "diphthong_au",
