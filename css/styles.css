@@ -909,6 +909,74 @@ kbd {
 
 /* ---------- Study Session & Drills ---------- */
 
+.study-layout {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.study-sidebar {
+  background: var(--bg-surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  box-shadow: var(--shadow-sm);
+}
+
+.study-back-btn {
+  align-self: flex-start;
+}
+
+.study-sidebar-section {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.study-sidebar-heading {
+  font-size: 0.72rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--ink-muted);
+}
+
+.study-sidebar-title {
+  font-family: var(--font-serif);
+  font-size: 1.2rem;
+  color: var(--navy);
+  margin: 0;
+  line-height: 1.2;
+}
+
+.study-sidebar-note {
+  margin: 0;
+  font-size: 0.82rem;
+  color: var(--ink-muted);
+  line-height: 1.4;
+}
+
+.study-sidebar .drill-mode-bar {
+  margin-bottom: 0;
+}
+
+.study-sidebar .session-progress-wrap {
+  flex: none;
+  min-width: 0;
+  width: 100%;
+}
+
+.study-sidebar .select-input {
+  width: 100%;
+}
+
+.study-stage {
+  min-width: 0;
+}
+
 .session-topbar {
   display: flex;
   flex-wrap: wrap;
@@ -998,15 +1066,15 @@ kbd {
 }
 
 .glyph-display {
-  margin: 10px auto 22px;
-  padding: 20px 16px;
+  margin: 8px auto 18px;
+  padding: 18px 16px;
   background: var(--bg-parchment);
   border: 1px solid var(--border);
   border-radius: var(--radius-md);
   display: flex;
   align-items: center;
   justify-content: center;
-  min-height: 150px;
+  min-height: 132px;
 }
 
 .glyph-display .greek-glyph {
@@ -1966,6 +2034,48 @@ kbd {
   }
 
   .drill-card {
-    padding: 32px 32px;
+    padding: 24px 28px;
+  }
+}
+
+@media (min-width: 768px) {
+  .study-layout {
+    display: grid;
+    grid-template-columns: 224px minmax(0, 1fr);
+    gap: 20px;
+    align-items: start;
+  }
+
+  .study-sidebar {
+    position: sticky;
+    top: 76px;
+    padding: 16px 14px;
+    gap: 14px;
+  }
+
+  .study-back-btn {
+    width: 100%;
+    justify-content: flex-start;
+  }
+
+  .study-sidebar .drill-mode-bar,
+  .study-sidebar .blend-length-group {
+    flex-direction: column;
+    flex-wrap: nowrap;
+    gap: 5px;
+  }
+
+  .study-sidebar .pill-btn {
+    width: 100%;
+    text-align: left;
+    border-radius: var(--radius-sm);
+    padding: 7px 12px;
+  }
+
+  .study-stage .drill-card,
+  .study-stage .blending-card,
+  .study-stage .empty-state-card {
+    margin: 0 auto;
+    max-width: 680px;
   }
 }

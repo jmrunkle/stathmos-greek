@@ -953,18 +953,32 @@ export function renderBlendingBoard(container, { blends, unlockedPorts, lettersB
   let filteredList = [...available];
 
   const wrap = el("section", "blending-view");
+  const layout = el("div", "study-layout");
+  const sidebar = el("aside", "study-sidebar");
+  const stage = el("div", "study-stage");
 
-  const header = el("div", "view-header-row");
-  const titleGroup = el("div");
-  titleGroup.appendChild(el("h1", "view-title", { text: "Blending Board" }));
-  titleGroup.appendChild(el("p", "view-subtitle", {
-    text: "Tap each letter to hear its sound, slide the tiles together left-to-right, and sound out the syllable before checking the hint."
+  sidebar.appendChild(el("button", "btn btn-ghost btn-sm study-back-btn", {
+    type: "button",
+    text: "← Back to Map",
+    onClick: onReturnToMap
   }));
-  header.appendChild(titleGroup);
-  wrap.appendChild(header);
 
-  const filterBar = el("div", "blend-filters");
-  const lengthGroup = el("div", "pill-group");
+  const titleGroup = el("div", "study-sidebar-section");
+  titleGroup.appendChild(el("h1", "study-sidebar-title", { text: "Blending Board" }));
+  titleGroup.appendChild(el("p", "study-sidebar-note", {
+    text: "Tap letters to hear sounds, then slide together left-to-right."
+  }));
+  sidebar.appendChild(titleGroup);
+
+  const lengthSection = el("div", "study-sidebar-section");
+  lengthSection.appendChild(el("div", "study-sidebar-heading", { text: "Syllable Length" }));
+  const lengthGroup = el("div", "pill-group blend-length-group");
+
+  const portSection = el("div", "study-sidebar-section");
+  portSection.appendChild(el("label", "study-sidebar-heading", {
+    for: "blend-port-filter",
+    text: "Port"
+  }));
   const portSelect = el("select", "select-input", {
     id: "blend-port-filter",
     name: "blendPortFilter",
@@ -995,12 +1009,16 @@ export function renderBlendingBoard(container, { blends, unlockedPorts, lettersB
     applyFilters();
   });
 
-  filterBar.appendChild(lengthGroup);
-  filterBar.appendChild(portSelect);
-  wrap.appendChild(filterBar);
+  lengthSection.appendChild(lengthGroup);
+  portSection.appendChild(portSelect);
+  sidebar.appendChild(lengthSection);
+  sidebar.appendChild(portSection);
 
   const boardCard = el("div", "card blending-card");
-  wrap.appendChild(boardCard);
+  stage.appendChild(boardCard);
+  layout.appendChild(sidebar);
+  layout.appendChild(stage);
+  wrap.appendChild(layout);
   container.appendChild(wrap);
 
   function applyFilters() {

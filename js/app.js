@@ -1156,11 +1156,13 @@ function renderStudyView() {
   const sess = state.session;
   const portMeta = sess.portId ? PORTS.find((p) => p.id === sess.portId) : null;
 
-  // Session topbar
-  const topbar = el("div", "session-topbar");
-  topbar.appendChild(el("button", "btn btn-ghost btn-sm", {
+  const layout = el("div", "study-layout");
+  const sidebar = el("aside", "study-sidebar");
+  const stage = el("div", "study-stage");
+
+  sidebar.appendChild(el("button", "btn btn-ghost btn-sm study-back-btn", {
     type: "button",
-    text: "← Map",
+    text: "← Back to Map",
     onClick: () => {
       state.session = null;
       navigate("map");
@@ -1183,10 +1185,11 @@ function renderStudyView() {
   pfill.style.width = `${donePct}%`;
   pbar.appendChild(pfill);
   progressWrap.appendChild(pbar);
-  topbar.appendChild(progressWrap);
-  mainEl.appendChild(topbar);
+  sidebar.appendChild(progressWrap);
 
   // Mode selector pills
+  const modeSection = el("div", "study-sidebar-section");
+  modeSection.appendChild(el("div", "study-sidebar-heading", { text: "Drill Mode" }));
   const modeBar = el("div", "drill-mode-bar");
   for (const m of DRILL_MODES) {
     modeBar.appendChild(el("button", `pill-btn ${sess.mode === m.id ? "active" : ""}`, {
@@ -1199,7 +1202,12 @@ function renderStudyView() {
       }
     }));
   }
-  mainEl.appendChild(modeBar);
+  modeSection.appendChild(modeBar);
+  sidebar.appendChild(modeSection);
+
+  layout.appendChild(sidebar);
+  layout.appendChild(stage);
+  mainEl.appendChild(layout);
 
   // Session complete or empty
   if (sess.queue.length === 0) {
@@ -1315,7 +1323,7 @@ function renderStudyView() {
       return false;
     };
 
-    mainEl.appendChild(done);
+    stage.appendChild(done);
     return;
   }
 
@@ -1337,7 +1345,7 @@ function renderStudyView() {
   const mode = pickExerciseMode(card, sess.mode, sess.completedCount);
 
   const stageHost = el("div");
-  mainEl.appendChild(stageHost);
+  stage.appendChild(stageHost);
 
   const onGrade = (grade) => handleCardGraded(cardId, grade);
   const params = {
