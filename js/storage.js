@@ -243,6 +243,7 @@ export function createDefaultProfile(profileId, letters, storageOverride) {
     profileId: meta.id,
     displayName: meta.name,
     unlockedPortMax: 1,
+    promptedUnlockPort: 1,
     settings: { ...DEFAULT_SETTINGS },
     stats: createDefaultStats(),
     cards: createInitialCards(letters)
@@ -345,12 +346,16 @@ function normalizeProfile(raw, profileId, letters, storageOverride) {
       }
     }
   }
+  const promptedUnlockPort = raw && Number.isFinite(Number(raw.promptedUnlockPort))
+    ? Math.max(unlockedPortMax, Math.min(PORTS.length, Math.round(Number(raw.promptedUnlockPort))))
+    : unlockedPortMax;
 
   return {
     version: SCHEMA_VERSION,
     profileId: meta.id,
     displayName: meta.name,
     unlockedPortMax,
+    promptedUnlockPort,
     settings: normalizeSettings(raw?.settings),
     stats: normalizeStats(raw?.stats),
     cards: baseCards
@@ -432,6 +437,8 @@ export function saveProfile(profile, storageOverride) {
       version: SCHEMA_VERSION,
       profileId: profile.profileId,
       displayName: profile.displayName,
+      unlockedPortMax: profile.unlockedPortMax,
+      promptedUnlockPort: profile.promptedUnlockPort,
       settings: profile.settings,
       stats: profile.stats,
       cards: profile.cards
@@ -456,6 +463,8 @@ export function exportProfileJSON(profile) {
       exportedAt: new Date().toISOString(),
       profileId: profile.profileId,
       displayName: profile.displayName,
+      unlockedPortMax: profile.unlockedPortMax,
+      promptedUnlockPort: profile.promptedUnlockPort,
       settings: profile.settings,
       stats: profile.stats,
       cards: profile.cards

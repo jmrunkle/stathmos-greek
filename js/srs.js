@@ -450,9 +450,13 @@ export function getUnlockReadiness(cards, letters, settings = DEFAULT_SETTINGS, 
   const unlockedSet = new Set(unlockedPorts);
   const unlockedLetters = letters.filter((l) => unlockedSet.has(l.port));
   let masteredUnlockedLetters = 0;
+  let unstartedUnlockedLetters = 0;
   for (const letter of unlockedLetters) {
-    if (getLetterStatus(cards, letter) === "mastered") {
+    const status = getLetterStatus(cards, letter);
+    if (status === "mastered") {
       masteredUnlockedLetters += 1;
+    } else if (status === "new") {
+      unstartedUnlockedLetters += 1;
     }
   }
   const totalUnlockedLetters = unlockedLetters.length;
@@ -462,7 +466,12 @@ export function getUnlockReadiness(cards, letters, settings = DEFAULT_SETTINGS, 
     : DEFAULT_SETTINGS.unlockMargin;
   const unlockMargin = Math.max(0, Math.min(2, Math.round(rawMargin)));
   const neededToUnlock = Math.max(0, unmasteredUnlockedLetters - unlockMargin);
-  const canUnlockNext = Boolean(nextPort && !(settings && settings.unlockAllPorts) && unmasteredUnlockedLetters <= unlockMargin);
+  const canUnlockNext = Boolean(
+    nextPort &&
+    !(settings && settings.unlockAllPorts) &&
+    unstartedUnlockedLetters === 0 &&
+    unmasteredUnlockedLetters <= unlockMargin
+  );
 
   return {
     unlockedPorts,
@@ -470,6 +479,7 @@ export function getUnlockReadiness(cards, letters, settings = DEFAULT_SETTINGS, 
     totalUnlockedLetters,
     masteredUnlockedLetters,
     unmasteredUnlockedLetters,
+    unstartedUnlockedLetters,
     unlockMargin,
     neededToUnlock,
     canUnlockNext

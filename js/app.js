@@ -254,10 +254,26 @@ function switchProfile(profileId) {
   render();
 }
 
+function formatUnlockHint(readiness) {
+  if (!readiness.nextPort) return "";
+  const nextName = readiness.nextPort.name;
+  const need = readiness.neededToUnlock;
+  const unstarted = readiness.unstartedUnlockedLetters || 0;
+  const letterWord = unstarted === 1 ? "letter" : "letters";
+  if (need > 0 && unstarted > 0) {
+    return `Master ${need} more and start ${unstarted} remaining ${letterWord} to unlock ${nextName}`;
+  }
+  if (unstarted > 0) {
+    return `Start the remaining ${unstarted} ${letterWord} on your unlocked ports to unlock ${nextName}`;
+  }
+  return `Master ${need} more to unlock ${nextName}`;
+}
+
 function unlockNextPort(portId) {
   const target = PORTS.find((p) => p.id === portId);
   if (!target) return;
   state.profile.unlockedPortMax = Math.max(state.profile.unlockedPortMax || 1, portId);
+  state.profile.promptedUnlockPort = Math.max(state.profile.promptedUnlockPort || 1, portId);
   state.selectedPortId = portId;
   persist();
   showToast(`New harbor unlocked: ${target.name} (${target.subtitle})!`, "success");
@@ -935,7 +951,11 @@ function buildHarborSVG(unlockedPorts) {
     subText.textContent = isUnlocked
       ? `${progress.masteredCount}/${progress.total} mastered`
       : isNextPort
-        ? (readinessForMap.canUnlockNext ? "Ready to unlock!" : `Master ${readinessForMap.neededToUnlock} more`)
+        ? (readinessForMap.canUnlockNext
+          ? "Ready to unlock!"
+          : (readinessForMap.neededToUnlock === 0 && readinessForMap.unstartedUnlockedLetters > 0
+            ? `Start ${readinessForMap.unstartedUnlockedLetters} new`
+            : `Master ${readinessForMap.neededToUnlock} more`))
         : `Port ${port.id - 1} required`;
     g.appendChild(subText);
 
@@ -1124,7 +1144,7 @@ function renderMapView() {
     }));
     right.appendChild(el("span", "summary-cta-note", {
       text: readiness.nextPort
-        ? `Master ${readiness.neededToUnlock} more to unlock ${readiness.nextPort.name}`
+        ? formatUnlockHint(readiness)
         : `All ${PORTS.length} ports unlocked`
     }));
   } else if (dailyGoalMetWithMore) {
@@ -1238,7 +1258,7 @@ function renderMapView() {
     const unlockInfo = readiness.nextPort
       ? (readiness.canUnlockNext
         ? `${readiness.nextPort.name} is ready to unlock!`
-        : `${readiness.masteredUnlockedLetters}/${readiness.totalUnlockedLetters} unlocked letters mastered (${readiness.neededToUnlock} more for ${readiness.nextPort.name})`)
+        : `${readiness.masteredUnlockedLetters}/${readiness.totalUnlockedLetters} unlocked letters mastered · ${formatUnlockHint(readiness)}`)
       : `${portProgress.masteredCount}/${portProgress.total} mastered`;
     actions.appendChild(el("span", "muted-text", { text: unlockInfo }));
 
@@ -1266,11 +1286,12 @@ function renderMapView() {
     const ruleText = readiness.unlockMargin === 0
       ? "all"
       : `all but ${readiness.unlockMargin}`;
-    actions.appendChild(el("div", "lock-banner", {
-      text: isImmediateNext
-        ? `Master ${ruleText} currently unlocked letters (${readiness.masteredUnlockedLetters}/${readiness.totalUnlockedLetters} mastered — ${readiness.neededToUnlock} more needed) to unlock ${port.name}, or enable "Unlock All Ports" in Settings.`
-        : `Unlock previous islands first (${readiness.masteredUnlockedLetters}/${readiness.totalUnlockedLetters} unlocked letters mastered).`
-    }));
+    const lockMsg = isImmediateNext
+      ? (readiness.neededToUnlock === 0 && readiness.unstartedUnlockedLetters > 0
+        ? `${formatUnlockHint(readiness)}, or enable "Unlock All Ports" in Settings.`
+        : `Start every letter and master ${ruleText} currently unlocked letters (${readiness.masteredUnlockedLetters}/${readiness.totalUnlockedLetters} mastered — ${formatUnlockHint(readiness)}), or enable "Unlock All Ports" in Settings.`)
+      : `Unlock previous islands first (${readiness.masteredUnlockedLetters}/${readiness.totalUnlockedLetters} unlocked letters mastered).`;
+    actions.appendChild(el("div", "lock-banner", { text: lockMsg }));
   }
   inspector.appendChild(actions);
   mainEl.appendChild(inspector);
@@ -1411,17 +1432,29 @@ function renderStudyView() {
     );
     const maxBatch = Math.max(1, Number(state.profile.settings.newCardsPerDay) || 4);
 
+    const promoteUnlockOnce = Boolean(
+      readiness.canUnlockNext &&
+      readiness.nextPort &&
+      (state.profile.promptedUnlockPort || 1) < readiness.nextPort.id
+    );
+    const markUnlockPrompted = () => {
+      if (readiness.nextPort && (state.profile.promptedUnlockPort || 1) < readiness.nextPort.id) {
+        state.profile.promptedUnlockPort = readiness.nextPort.id;
+        persist();
+      }
+    };
+
     if (readiness.nextPort) {
       const progressNote = el("p", "unlock-progress-note", {
         text: readiness.canUnlockNext
           ? `All set! ${readiness.masteredUnlockedLetters} of ${readiness.totalUnlockedLetters} unlocked letters mastered — ${readiness.nextPort.name} is ready to unlock.`
-          : `Island mastery: ${readiness.masteredUnlockedLetters} / ${readiness.totalUnlockedLetters} unlocked letters mastered. Master ${readiness.neededToUnlock} more to unlock ${readiness.nextPort.name}.`
+          : `Island mastery: ${readiness.masteredUnlockedLetters} / ${readiness.totalUnlockedLetters} unlocked letters mastered. ${formatUnlockHint(readiness)}.`
       });
       done.appendChild(progressNote);
     }
 
     const completeActions = [];
-    if (readiness.canUnlockNext && readiness.nextPort) {
+    if (promoteUnlockOnce) {
       completeActions.push({
         label: `⚓ Unlock & Sail to ${readiness.nextPort.name}`,
         cls: "btn btn-terracotta",
@@ -1430,8 +1463,37 @@ function renderStudyView() {
       completeActions.push({
         label: "Keep Reviewing Current Letters",
         cls: "btn btn-secondary",
+        run: () => {
+          markUnlockPrompted();
+          startStudySession({ portId: sess.portId, mode: sess.mode, practiceExtra: true, practiceMode: "review-only" });
+        }
+      });
+    } else if (readiness.canUnlockNext && readiness.nextPort) {
+      const hasActiveToMaster = nextAvailable.activeUnmasteredCount > 0 || nextAvailable.dueCount > 0;
+      completeActions.push({
+        label: hasActiveToMaster ? "Continue Mastering Current Letters" : "Practice Review Round",
+        cls: "btn btn-terracotta",
         run: () => startStudySession({ portId: sess.portId, mode: sess.mode, practiceExtra: true, practiceMode: "review-only" })
       });
+      completeActions.push({
+        label: `⚓ Unlock & Sail to ${readiness.nextPort.name}`,
+        cls: "btn btn-secondary",
+        run: () => unlockNextPort(readiness.nextPort.id)
+      });
+    } else if (nextAvailable.activeUnmasteredCount === 0 && nextAvailable.availableNewCount > 0) {
+      const nextCount = Math.min(maxBatch, nextAvailable.availableNewCount);
+      completeActions.push({
+        label: `Introduce Next ${nextCount} New`,
+        cls: "btn btn-terracotta",
+        run: () => startStudySession({ portId: null, mode: sess.mode, ignoreDailyNewCap: true })
+      });
+      if (nextAvailable.dueCount > 0) {
+        completeActions.push({
+          label: "Continue Mastering Current Letters",
+          cls: "btn btn-secondary",
+          run: () => startStudySession({ portId: sess.portId, mode: sess.mode, practiceExtra: true, practiceMode: "review-only" })
+        });
+      }
     } else if (nextAvailable.activeUnmasteredCount > 0 || nextAvailable.dueCount > 0) {
       completeActions.push({
         label: "Continue Mastering Current Letters",
@@ -1446,13 +1508,6 @@ function renderStudyView() {
           run: () => startStudySession({ portId: null, mode: sess.mode, ignoreDailyNewCap: true })
         });
       }
-    } else if (nextAvailable.availableNewCount > 0) {
-      const nextCount = Math.min(maxBatch, nextAvailable.availableNewCount);
-      completeActions.push({
-        label: `Introduce Next ${nextCount} New`,
-        cls: "btn btn-terracotta",
-        run: () => startStudySession({ portId: null, mode: sess.mode, ignoreDailyNewCap: true })
-      });
     } else {
       completeActions.push({
         label: "Practice Review Round",
@@ -1464,6 +1519,7 @@ function renderStudyView() {
       label: "Back to Harbor Map",
       cls: "btn btn-primary",
       run: () => {
+        if (promoteUnlockOnce) markUnlockPrompted();
         state.session = null;
         navigate("map");
       }
