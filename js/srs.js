@@ -75,9 +75,11 @@ export const PORTS = [
 export const DEFAULT_SETTINGS = {
   showLetterNames: false,
   newCardsPerDay: 4,
-  unlockAllPorts: false
+  unlockAllPorts: false,
+  unlockMargin: 2
 };
 
+export const MASTERY_STREAK_TARGET = 5;
 export const MAX_INTERVAL_EARLY_REPS = 7;
 export const MATURE_REPS_THRESHOLD = 5;
 export const MAX_INTERVAL_DAYS = 30;
@@ -98,7 +100,20 @@ export function addDaysISO(isoDate, days) {
   return `${yy}-${mm}-${dd}`;
 }
 
-export function createCard({ id, letterId, form, state = "new", intervalDays = 0, ease = 2.5, dueDate = null, reps = 0, missCount = 0 }) {
+export function createCard({
+  id,
+  letterId,
+  form,
+  state = "new",
+  intervalDays = 0,
+  ease = 2.5,
+  dueDate = null,
+  reps = 0,
+  missCount = 0,
+  streakL2P = 0,
+  streakP2L = 0,
+  consecutiveMisses = 0
+}) {
   return {
     id,
     letterId,
@@ -108,7 +123,31 @@ export function createCard({ id, letterId, form, state = "new", intervalDays = 0
     ease,
     dueDate,
     reps,
-    missCount
+    missCount,
+    streakL2P,
+    streakP2L,
+    consecutiveMisses
+  };
+}
+
+export function introduceCard(cards, cardId, todayStr = getTodayISO()) {
+  const existing = cards[cardId];
+  if (!existing) {
+    throw new Error(`Card not found: ${cardId}`);
+  }
+  const wasNew = existing.state === "new";
+  const nextCards = { ...cards };
+  const updatedCard = {
+    ...existing,
+    state: wasNew ? "learning" : existing.state,
+    dueDate: wasNew ? todayStr : existing.dueDate,
+    consecutiveMisses: 0
+  };
+  nextCards[cardId] = updatedCard;
+  return {
+    cards: nextCards,
+    updatedCard,
+    wasNew
   };
 }
 
@@ -180,7 +219,7 @@ export function getExpectedSplitForms(letter) {
   return letter.final ? ["upper", "lower", "final"] : ["upper", "lower"];
 }
 
-export function reviewCard(cards, cardId, grade, lettersById, todayStr = getTodayISO()) {
+export function reviewCard(cards, cardId, grade, lettersById, todayStr = getTodayISO(), options = {}) {
   const existing = cards[cardId];
   if (!existing) {
     throw new Error(`Card not found: ${cardId}`);
@@ -190,72 +229,139 @@ export function reviewCard(cards, cardId, grade, lettersById, todayStr = getToda
     throw new Error(`Letter not found for card ${cardId}: ${existing.letterId}`);
   }
 
+  const direction = options.direction || "l2p"; // "l2p" | "p2l" | "practice"
+  if (direction === "practice") {
+    return {
+      cards,
+      updatedCard: existing,
+      promoted: false,
+      spawnedIds: [],
+      newlyMastered: false,
+      requeue: false,
+      needsRemediation: false,
+      isPracticeOnly: true
+    };
+  }
+
   const nextCards = { ...cards };
   const prevState = existing.state;
   const early = isEarlyReview(existing, todayStr);
-  const intervalDays = computeNextInterval(existing, grade, todayStr);
 
   let nextEase = existing.ease;
   let nextReps = existing.reps;
   let nextMissCount = existing.missCount;
+  let nextConsecutiveMisses = existing.consecutiveMisses || 0;
+  let nextStreakL2P = existing.streakL2P || 0;
+  let nextStreakP2L = existing.streakP2L || 0;
+  let nextIntervalDays = existing.intervalDays || 0;
   let nextState = existing.state;
   let dueDate = todayStr;
   let requeue = false;
+  let needsRemediation = false;
   let promoted = false;
   let newlyMastered = false;
   const spawnedIds = [];
 
   if (grade === "again") {
     nextEase = Math.max(1.3, Number((existing.ease - 0.2).toFixed(2)));
-    nextReps = 0;
     nextMissCount = existing.missCount + 1;
-    nextState = existing.form === "paired" ? "learning" : "split";
-    dueDate = todayStr;
+    nextConsecutiveMisses += 1;
+    needsRemediation = nextConsecutiveMisses >= 2;
     requeue = true;
-  } else if (early) {
-    // Early practice before due date: push out by the same interval from today without inflating reps/interval
-    dueDate = addDaysISO(todayStr, intervalDays);
-  } else {
-    if (grade === "hard") {
-      nextEase = Math.max(1.3, Number((existing.ease - 0.1).toFixed(2)));
-    }
-    nextReps = existing.reps + 1;
-    dueDate = addDaysISO(todayStr, intervalDays);
+    dueDate = todayStr;
 
-    if (existing.form === "paired") {
-      if (intervalDays >= 3) {
-        // Auto-Split Promotion: retire paired card and spawn independent form cards
-        nextState = "split";
-        promoted = true;
-        const forms = getExpectedSplitForms(letter);
-        const splitDue = addDaysISO(todayStr, 1);
-        for (const form of forms) {
-          const splitId = `${letter.id}:${form}`;
-          spawnedIds.push(splitId);
-          if (!nextCards[splitId]) {
-            nextCards[splitId] = createCard({
-              id: splitId,
-              letterId: letter.id,
-              form,
-              state: "split",
-              intervalDays: 1,
-              ease: nextEase,
-              dueDate: splitDue,
-              reps: 1,
-              missCount: 0
-            });
+    if (prevState === "mastered") {
+      // Maintenance miss: demote only the missed direction to 3/5 and return to split review
+      if (direction === "p2l") {
+        nextStreakP2L = Math.min(nextStreakP2L, 3);
+      } else {
+        nextStreakL2P = Math.min(nextStreakL2P, 3);
+      }
+      nextState = "split";
+      nextIntervalDays = 3;
+    } else {
+      // Active mastery miss: reset only the missed direction to 0
+      if (direction === "p2l") {
+        nextStreakP2L = 0;
+      } else {
+        nextStreakL2P = 0;
+      }
+      nextState = existing.form === "paired" ? "learning" : "split";
+      nextIntervalDays = 0;
+    }
+  } else {
+    nextConsecutiveMisses = 0;
+    nextReps = existing.reps + 1;
+
+    if (prevState === "mastered") {
+      // Maintenance pass: advance SRS interval (3 -> 7 -> 14 -> 30) unless early
+      nextStreakL2P = MASTERY_STREAK_TARGET;
+      nextStreakP2L = MASTERY_STREAK_TARGET;
+      nextState = "mastered";
+      if (early) {
+        nextIntervalDays = Math.min(MAX_INTERVAL_DAYS, Math.max(1, existing.intervalDays || 3));
+      } else if (existing.intervalDays < 3) {
+        nextIntervalDays = 3;
+      } else if (existing.intervalDays < 7) {
+        nextIntervalDays = 7;
+      } else if (existing.intervalDays < 14) {
+        nextIntervalDays = 14;
+      } else {
+        nextIntervalDays = MAX_INTERVAL_DAYS;
+      }
+      dueDate = addDaysISO(todayStr, nextIntervalDays);
+    } else {
+      if (direction === "p2l") {
+        nextStreakP2L = Math.min(MASTERY_STREAK_TARGET, nextStreakP2L + 1);
+      } else {
+        nextStreakL2P = Math.min(MASTERY_STREAK_TARGET, nextStreakL2P + 1);
+      }
+
+      if (existing.form === "paired") {
+        if (nextStreakL2P >= MASTERY_STREAK_TARGET && nextStreakP2L >= MASTERY_STREAK_TARGET) {
+          // Paired mastery reached -> retire paired card and spawn independent split cards
+          nextState = "split";
+          promoted = true;
+          nextIntervalDays = 0;
+          dueDate = todayStr;
+          const forms = getExpectedSplitForms(letter);
+          for (const form of forms) {
+            const splitId = `${letter.id}:${form}`;
+            spawnedIds.push(splitId);
+            if (!nextCards[splitId]) {
+              nextCards[splitId] = createCard({
+                id: splitId,
+                letterId: letter.id,
+                form,
+                state: "split",
+                intervalDays: 0,
+                ease: nextEase,
+                dueDate: todayStr,
+                reps: 0,
+                missCount: 0,
+                streakL2P: 0,
+                streakP2L: 0,
+                consecutiveMisses: 0
+              });
+            }
           }
+        } else {
+          nextState = "learning";
+          nextIntervalDays = 0;
+          dueDate = todayStr;
         }
       } else {
-        nextState = "learning";
-      }
-    } else {
-      // Independent Split card
-      if (intervalDays >= 14) {
-        nextState = "mastered";
-        newlyMastered = prevState !== "mastered";
-      } else {
-        nextState = "split";
+        // Independent Split card
+        if (nextStreakL2P >= MASTERY_STREAK_TARGET && nextStreakP2L >= MASTERY_STREAK_TARGET) {
+          nextState = "mastered";
+          newlyMastered = true;
+          nextIntervalDays = 3;
+          dueDate = addDaysISO(todayStr, 3);
+        } else {
+          nextState = "split";
+          nextIntervalDays = 0;
+          dueDate = todayStr;
+        }
       }
     }
   }
@@ -263,11 +369,14 @@ export function reviewCard(cards, cardId, grade, lettersById, todayStr = getToda
   const updatedCard = {
     ...existing,
     state: nextState,
-    intervalDays,
+    intervalDays: nextIntervalDays,
     ease: nextEase,
     dueDate,
     reps: nextReps,
-    missCount: nextMissCount
+    missCount: nextMissCount,
+    streakL2P: nextStreakL2P,
+    streakP2L: nextStreakP2L,
+    consecutiveMisses: nextConsecutiveMisses
   };
   nextCards[cardId] = updatedCard;
 
@@ -277,7 +386,9 @@ export function reviewCard(cards, cardId, grade, lettersById, todayStr = getToda
     promoted,
     spawnedIds,
     newlyMastered,
-    requeue
+    requeue,
+    needsRemediation,
+    isPracticeOnly: false
   };
 }
 
@@ -319,21 +430,68 @@ export function isLetterPairedReviewed(cards, letterId) {
   return paired.reps >= 1 || paired.state === "split";
 }
 
-export function getUnlockedPorts(cards, letters, settings = DEFAULT_SETTINGS) {
+export function getUnlockedPorts(cards, letters, settings = DEFAULT_SETTINGS, unlockedPortMax = 1) {
   if (settings && settings.unlockAllPorts) {
     return PORTS.map((p) => p.id);
   }
-  const unlocked = [1];
-  for (let portId = 1; portId < PORTS.length; portId += 1) {
-    const portLetters = letters.filter((l) => l.port === portId);
-    const allReviewed = portLetters.length > 0 && portLetters.every((l) => isLetterPairedReviewed(cards, l.id));
-    if (allReviewed) {
-      unlocked.push(portId + 1);
-    } else {
-      break;
-    }
+  const maxPort = Math.max(1, Math.min(PORTS.length, Math.round(Number(unlockedPortMax) || 1)));
+  const unlocked = [];
+  for (let p = 1; p <= maxPort; p += 1) {
+    unlocked.push(p);
   }
   return unlocked;
+}
+
+export function getUnlockReadiness(cards, letters, settings = DEFAULT_SETTINGS, unlockedPortMax = 1) {
+  const unlockedPorts = getUnlockedPorts(cards, letters, settings, unlockedPortMax);
+  const maxPort = unlockedPorts[unlockedPorts.length - 1] || 1;
+  const nextPort = maxPort < PORTS.length ? PORTS.find((p) => p.id === maxPort + 1) || null : null;
+
+  const unlockedSet = new Set(unlockedPorts);
+  const unlockedLetters = letters.filter((l) => unlockedSet.has(l.port));
+  let masteredUnlockedLetters = 0;
+  for (const letter of unlockedLetters) {
+    if (getLetterStatus(cards, letter) === "mastered") {
+      masteredUnlockedLetters += 1;
+    }
+  }
+  const totalUnlockedLetters = unlockedLetters.length;
+  const unmasteredUnlockedLetters = totalUnlockedLetters - masteredUnlockedLetters;
+  const rawMargin = settings && Number.isFinite(Number(settings.unlockMargin))
+    ? Number(settings.unlockMargin)
+    : DEFAULT_SETTINGS.unlockMargin;
+  const unlockMargin = Math.max(0, Math.min(2, Math.round(rawMargin)));
+  const neededToUnlock = Math.max(0, unmasteredUnlockedLetters - unlockMargin);
+  const canUnlockNext = Boolean(nextPort && !(settings && settings.unlockAllPorts) && unmasteredUnlockedLetters <= unlockMargin);
+
+  return {
+    unlockedPorts,
+    nextPort,
+    totalUnlockedLetters,
+    masteredUnlockedLetters,
+    unmasteredUnlockedLetters,
+    unlockMargin,
+    neededToUnlock,
+    canUnlockNext
+  };
+}
+
+export function interleaveQueue(cardList) {
+  if (!Array.isArray(cardList) || cardList.length <= 2) {
+    return Array.isArray(cardList) ? [...cardList] : [];
+  }
+  const remaining = [...cardList];
+  const result = [];
+  while (remaining.length > 0) {
+    const prevLetterId = result.length > 0 ? result[result.length - 1].letterId : null;
+    let pickIdx = 0;
+    if (prevLetterId) {
+      const altIdx = remaining.findIndex((c) => c.letterId !== prevLetterId);
+      if (altIdx !== -1) pickIdx = altIdx;
+    }
+    result.push(remaining.splice(pickIdx, 1)[0]);
+  }
+  return result;
 }
 
 export function getPortProgress(cards, letters, portId) {
@@ -381,7 +539,7 @@ export function getActiveCards(cards, lettersById, allowedPortIds) {
 export function buildDailyQueue(cards, letters, settings = DEFAULT_SETTINGS, stats = {}, todayStr = getTodayISO(), options = {}) {
   const lettersById = Object.fromEntries(letters.map((l) => [l.id, l]));
   const letterOrder = Object.fromEntries(letters.map((l, idx) => [l.id, idx]));
-  const unlockedPorts = getUnlockedPorts(cards, letters, settings);
+  const unlockedPorts = getUnlockedPorts(cards, letters, settings, options.unlockedPortMax);
 
   const targetPorts = options.portId != null
     ? (unlockedPorts.includes(options.portId) ? [options.portId] : [])
@@ -389,8 +547,19 @@ export function buildDailyQueue(cards, letters, settings = DEFAULT_SETTINGS, sta
 
   const active = getActiveCards(cards, lettersById, targetPorts);
 
-  const dueCards = active
-    .filter((card) => card.state !== "new" && card.dueDate && card.dueDate <= todayStr)
+  const sortByMasteryNeed = (a, b) => {
+    const sumA = (a.streakL2P || 0) + (a.streakP2L || 0);
+    const sumB = (b.streakL2P || 0) + (b.streakP2L || 0);
+    if (sumA !== sumB) return sumA - sumB;
+    if (b.missCount !== a.missCount) return b.missCount - a.missCount;
+    const la = lettersById[a.letterId];
+    const lb = lettersById[b.letterId];
+    if (la.port !== lb.port) return la.port - lb.port;
+    return letterOrder[a.letterId] - letterOrder[b.letterId];
+  };
+
+  const dueMastered = active
+    .filter((card) => card.state === "mastered" && card.dueDate && card.dueDate <= todayStr)
     .sort((a, b) => {
       if (a.dueDate !== b.dueDate) return a.dueDate.localeCompare(b.dueDate);
       if (b.missCount !== a.missCount) return b.missCount - a.missCount;
@@ -399,6 +568,10 @@ export function buildDailyQueue(cards, letters, settings = DEFAULT_SETTINGS, sta
       if (la.port !== lb.port) return la.port - lb.port;
       return letterOrder[a.letterId] - letterOrder[b.letterId];
     });
+
+  const activeUnmastered = active
+    .filter((card) => card.state === "learning" || card.state === "split")
+    .sort(sortByMasteryNeed);
 
   const introducedToday = stats.lastStudyDate === todayStr ? (stats.introducedToday || 0) : 0;
   const maxNewCap = Math.max(24, letters.length);
@@ -414,40 +587,99 @@ export function buildDailyQueue(cards, letters, settings = DEFAULT_SETTINGS, sta
       return letterOrder[a.letterId] - letterOrder[b.letterId];
     });
 
-  const bypassCap = Boolean(options.ignoreDailyNewCap || options.portId != null);
-  const newLimit = bypassCap
-    ? (options.portId != null ? allNewCards.length : maxNew)
-    : newRemaining;
+  const padWithActive = (base, pool, targetLen = 10) => {
+    const out = [...base];
+    if (pool.length === 0 || out.length >= targetLen) return out;
+    const copyCounts = new Map();
+    for (const c of out) copyCounts.set(c.id, (copyCounts.get(c.id) || 0) + 1);
+    let progressed = true;
+    while (out.length < targetLen && progressed) {
+      progressed = false;
+      for (const c of pool) {
+        if (out.length >= targetLen) break;
+        const cnt = copyCounts.get(c.id) || 0;
+        if (cnt < 2) {
+          out.push(c);
+          copyCounts.set(c.id, cnt + 1);
+          progressed = true;
+        }
+      }
+    }
+    return out;
+  };
 
-  const newCards = allNewCards.slice(0, newLimit);
-  let queue = [...dueCards, ...newCards];
+  let queue = [];
+  let newCards = [];
   let isPracticeExtra = false;
-  let isBeyondDailyGoal = newRemaining === 0 && newCards.length > 0;
+  let isBeyondDailyGoal = false;
 
-  if (queue.length === 0 && options.practiceExtra) {
-    if (options.practiceMode !== "review-only" && allNewCards.length > 0) {
-      const batchLimit = options.portId != null ? allNewCards.length : maxNew;
-      queue = allNewCards.slice(0, batchLimit);
-      isBeyondDailyGoal = true;
+  if (options.practiceMode === "review-only") {
+    const baseReview = [...dueMastered.slice(0, 6), ...activeUnmastered.slice(0, 10)];
+    if (activeUnmastered.length > 0) {
+      queue = interleaveQueue(padWithActive(baseReview, activeUnmastered, 10));
+      isPracticeExtra = dueMastered.length === 0;
+    } else if (dueMastered.length > 0) {
+      queue = interleaveQueue(dueMastered.slice(0, 10));
     } else {
       const practiced = active
-        .filter((card) => card.state !== "new")
+        .filter((card) => card.state === "mastered")
         .sort((a, b) => {
+          const da = a.dueDate || "9999-12-31";
+          const db = b.dueDate || "9999-12-31";
+          if (da !== db) return da.localeCompare(db);
           if (b.missCount !== a.missCount) return b.missCount - a.missCount;
-          if (a.intervalDays !== b.intervalDays) return a.intervalDays - b.intervalDays;
           return letterOrder[a.letterId] - letterOrder[b.letterId];
         })
         .slice(0, 10);
       if (practiced.length > 0) {
-        queue = practiced;
+        queue = interleaveQueue(practiced);
         isPracticeExtra = true;
+      }
+    }
+  } else {
+    const bypassCap = Boolean(options.ignoreDailyNewCap || options.portId != null);
+    const shouldIncludeNew = bypassCap || newRemaining > 0 || activeUnmastered.length === 0;
+    const newLimit = bypassCap
+      ? (options.portId != null ? allNewCards.length : maxNew)
+      : (newRemaining > 0 ? newRemaining : (activeUnmastered.length === 0 ? maxNew : 0));
+
+    newCards = shouldIncludeNew ? allNewCards.slice(0, newLimit) : [];
+    isBeyondDailyGoal = newRemaining === 0 && newCards.length > 0;
+
+    const reviewCore = [...dueMastered.slice(0, 6), ...activeUnmastered.slice(0, 10)];
+    const reviewPart = (newCards.length === 0 && activeUnmastered.length > 0 && reviewCore.length < 8)
+      ? padWithActive(reviewCore, activeUnmastered, 10)
+      : reviewCore;
+
+    queue = [...newCards, ...interleaveQueue(reviewPart)];
+
+    if (queue.length === 0 && options.practiceExtra) {
+      if (allNewCards.length > 0) {
+        const batchLimit = options.portId != null ? allNewCards.length : maxNew;
+        newCards = allNewCards.slice(0, batchLimit);
+        queue = [...newCards];
+        isBeyondDailyGoal = true;
+      } else {
+        const practiced = active
+          .filter((card) => card.state !== "new")
+          .sort((a, b) => {
+            if (b.missCount !== a.missCount) return b.missCount - a.missCount;
+            if (a.intervalDays !== b.intervalDays) return a.intervalDays - b.intervalDays;
+            return letterOrder[a.letterId] - letterOrder[b.letterId];
+          })
+          .slice(0, 10);
+        if (practiced.length > 0) {
+          queue = interleaveQueue(practiced);
+          isPracticeExtra = true;
+        }
       }
     }
   }
 
   return {
     queue,
-    dueCount: dueCards.length,
+    dueCount: dueMastered.length,
+    activeUnmasteredCount: activeUnmastered.length,
     newCount: newCards.length,
     availableNewCount: allNewCards.length,
     isPracticeExtra,

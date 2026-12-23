@@ -3,28 +3,44 @@
  * Pure selection helpers + accessible, touch- and keyboard-friendly DOM renderers.
  */
 
-import { formatInterval, getLetterMissCount, previewIntervals } from "./srs.js";
+import { MASTERY_STREAK_TARGET, getLetterMissCount } from "./srs.js";
 
 export const DRILL_MODES = [
-  { id: "auto", label: "Auto-Rotate", shortLabel: "Auto" },
-  { id: "sound-out", label: "Sound-Out", shortLabel: "Sound-Out" },
-  { id: "sound-match", label: "Sound Match", shortLabel: "Sound Match" },
-  { id: "sound-check", label: "Sound Check", shortLabel: "Sound Check" },
-  { id: "dictation", label: "Dictation Tile", shortLabel: "Dictation" },
-  { id: "case-match", label: "Case Match", shortLabel: "Case Match" }
+  { id: "auto", label: "Auto-Rotate", shortLabel: "Auto", tag: "mastery" },
+  { id: "sound-match", label: "Sound Match", shortLabel: "Sound Match", tag: "L→P" },
+  { id: "dictation", label: "Dictation Tile", shortLabel: "Dictation", tag: "P→L" },
+  { id: "sound-check", label: "Sound Check", shortLabel: "Sound Check", tag: "practice" },
+  { id: "case-match", label: "Case Match", shortLabel: "Case Match", tag: "practice" },
+  { id: "learn", label: "Learn / Review", shortLabel: "Learn", tag: "study" }
 ];
 
-const ROTATION_ORDER = ["sound-out", "sound-match", "dictation", "sound-check", "case-match"];
-
-export function pickExerciseMode(card, selectedMode = "auto", cardIndex = 0) {
+export function pickExerciseMode(card, selectedMode = "auto", turnIndex = 0, options = {}) {
+  if (options && options.remediation) {
+    return "learn";
+  }
+  if (selectedMode === "learn" || selectedMode === "sound-out") {
+    return "learn";
+  }
   if (selectedMode && selectedMode !== "auto") {
     return selectedMode;
   }
   if (!card || card.state === "new") {
-    return "sound-out";
+    return "learn";
   }
-  const idx = Math.abs((card.reps || 0) + cardIndex) % ROTATION_ORDER.length;
-  return ROTATION_ORDER[idx];
+  // Keep Sound Check in Auto-Rotate as a practice-only warm-up every 4th turn on unmastered cards
+  if (card.state !== "mastered" && turnIndex > 0 && turnIndex % 4 === 3) {
+    return "sound-check";
+  }
+  if (card.state === "mastered") {
+    return Math.abs((card.reps || 0) + turnIndex) % 2 === 0 ? "sound-match" : "dictation";
+  }
+  const l2p = card.streakL2P || 0;
+  const p2l = card.streakP2L || 0;
+  if (l2p >= MASTERY_STREAK_TARGET && p2l < MASTERY_STREAK_TARGET) return "dictation";
+  if (p2l >= MASTERY_STREAK_TARGET && l2p < MASTERY_STREAK_TARGET) return "sound-match";
+  if (l2p < p2l) return "sound-match";
+  if (p2l < l2p) return "dictation";
+  return Math.abs(turnIndex + (card.reps || 0)) % 2 === 0 ? "sound-match" : "dictation";
 }
 
 export function getGlyphForForm(letter, form) {
@@ -123,125 +139,137 @@ function buildMissingAudioBadge(letter) {
   });
 }
 
-function buildGradingRow(card, onGrade) {
-  const intervals = previewIntervals(card);
-  const row = el("div", "grade-row");
+function buildStreakMeter(card, activeDirection = null) {
+  const wrap = el("div", "streak-meter");
+  if (!card) return wrap;
+  if (card.state === "mastered") {
+    wrap.appendChild(el("span", "streak-pill streak-pill-mastered", {
+      text: `★ Mastered · Maintenance (${card.intervalDays || 3}d)`
+    }));
+    return wrap;
+  }
 
-  const goodSub = intervals.isEarly
-    ? `${formatInterval(intervals.good)} · early`
-    : formatInterval(intervals.good);
-  const buttons = [
-    { grade: "again", label: "Not Yet", key: "1", sub: formatInterval(intervals.again), cls: "grade-again" },
-    { grade: "good", label: "Knew It", key: "2", sub: goodSub, cls: "grade-good" }
+  const dirs = [
+    { id: "l2p", label: "Sound", value: card.streakL2P || 0 },
+    { id: "p2l", label: "Tile", value: card.streakP2L || 0 }
   ];
 
-  for (const b of buttons) {
-    const btn = el("button", `btn grade-btn ${b.cls}`, {
-      type: "button",
-      "data-grade": b.grade,
-      onClick: () => onGrade(b.grade)
+  for (const d of dirs) {
+    const isActive = activeDirection === d.id;
+    const isComplete = d.value >= MASTERY_STREAK_TARGET;
+    const pill = el("div", `streak-pill ${isActive ? "is-active" : ""} ${isComplete ? "is-complete" : ""}`);
+    pill.appendChild(el("span", "streak-label", { text: d.label }));
+    const pips = el("span", "streak-pips", {
+      "aria-label": `${d.label} streak ${d.value} of ${MASTERY_STREAK_TARGET}`
     });
-    btn.appendChild(el("span", "grade-label", { text: b.label }));
-    btn.appendChild(el("span", "grade-sub", { text: `${b.sub}  [${b.key}]` }));
-    row.appendChild(btn);
+    for (let i = 0; i < MASTERY_STREAK_TARGET; i += 1) {
+      pips.appendChild(el("span", `streak-pip ${i < d.value ? "filled" : ""}`));
+    }
+    pill.appendChild(pips);
+    pill.appendChild(el("span", "streak-count", { text: `${d.value}/${MASTERY_STREAK_TARGET}` }));
+    wrap.appendChild(pill);
   }
-  return row;
+  return wrap;
 }
 
 /**
- * Mode 1: Sound-Out (Letter -> Phoneme)
- * Returns { handleKey(event) } so app.js can route keyboard shortcuts cleanly.
+ * Ungraded Learn / Intro / Miss-Remediation Card
+ * Auto-plays audio and lets the learner study before continuing without self-grading.
  */
-export function renderSoundOutDrill(container, { card, letter, settings, audio, portName, onGrade }) {
+export function renderLearnCard(container, { card, letter, settings, audio, portName, onGrade, reason = "manual" }) {
   container.innerHTML = "";
-  let revealed = false;
+  let destroyed = false;
 
-  const stage = el("section", "drill-card drill-sound-out");
+  const isIntro = reason === "intro" || (reason === "manual" && card.state === "new");
+  const isRemediation = reason === "remediation";
+
+  const stage = el("section", "drill-card drill-learn");
 
   const meta = el("div", "drill-meta");
-  meta.appendChild(el("span", "badge badge-mode", { text: "Sound-Out" }));
+  meta.appendChild(el("span", "badge badge-mode", {
+    text: isRemediation ? "Look & Listen" : isIntro ? "New Letter" : "Learn / Review"
+  }));
   meta.appendChild(el("span", "badge badge-form", { text: getFormLabel(card.form) }));
   meta.appendChild(el("span", "badge badge-port", { text: portName }));
-  if (card.state === "new") {
-    meta.appendChild(el("span", "badge badge-new", { text: "New Letter" }));
-  } else if (card.intervalDays > 0) {
-    meta.appendChild(el("span", "badge badge-interval", { text: `Interval: ${formatInterval(card.intervalDays)}` }));
-  }
+  meta.appendChild(el("span", "badge badge-practice", { text: "Study only" }));
   stage.appendChild(meta);
 
-  stage.appendChild(el("p", "drill-prompt", { text: "Say the sound aloud, then reveal and grade yourself." }));
+  const promptText = isRemediation
+    ? "Let's pause and hear this one again before trying it in the drills."
+    : isIntro
+      ? "Meet this letter and listen to its sound. Then you'll practice it in the drills."
+      : "Study the glyph and listen to its sound. This page does not change mastery streaks.";
+  stage.appendChild(el("p", "drill-prompt", { text: promptText }));
 
   const glyphWrap = el("div", `glyph-display ${card.form === "paired" ? "glyph-paired" : "glyph-single"}`);
   glyphWrap.appendChild(el("span", "greek-glyph", { text: getGlyphForForm(letter, card.form) }));
   stage.appendChild(glyphWrap);
 
   const revealArea = el("div", "drill-reveal-area");
-  const actionArea = el("div", "drill-action-area");
+  revealArea.appendChild(buildCueBlock(letter, settings.showLetterNames, { audio }));
 
-  const doReveal = async () => {
-    if (revealed) {
-      await audio.playLetter(letter);
-      return;
-    }
-    revealed = true;
-    revealArea.innerHTML = "";
-    revealArea.appendChild(buildCueBlock(letter, settings.showLetterNames, { audio }));
-
-    const replayBtn = el("button", "btn btn-secondary btn-replay", {
-      type: "button",
-      text: "Replay Sound  [R]"
-    });
-    const fallbackSlot = el("div", "fallback-slot");
-
-    const triggerAudio = async () => {
-      const res = await audio.playLetter(letter);
-      fallbackSlot.innerHTML = "";
-      if (!res.ok) {
-        fallbackSlot.appendChild(buildMissingAudioBadge(letter));
-      }
-    };
-    replayBtn.addEventListener("click", triggerAudio);
-
-    revealArea.appendChild(replayBtn);
-    revealArea.appendChild(fallbackSlot);
-
-    actionArea.innerHTML = "";
-    actionArea.appendChild(buildGradingRow(card, onGrade));
-
-    await triggerAudio();
-  };
-
-  const revealBtn = el("button", "btn btn-primary btn-reveal-main", {
+  const replayBtn = el("button", "btn btn-secondary btn-replay", {
     type: "button",
-    text: "Reveal / Play Audio  [Space]",
-    onClick: doReveal
+    text: "🔊 Replay Sound  [R]"
   });
-  actionArea.appendChild(revealBtn);
+  const fallbackSlot = el("div", "fallback-slot");
 
+  const triggerAudio = async () => {
+    if (destroyed) return;
+    const res = await audio.playLetter(letter);
+    if (destroyed) return;
+    fallbackSlot.innerHTML = "";
+    if (!res.ok && (res.reason === "missing" || res.reason === "unsupported")) {
+      fallbackSlot.appendChild(buildMissingAudioBadge(letter));
+    }
+  };
+  replayBtn.addEventListener("click", triggerAudio);
+  revealArea.appendChild(replayBtn);
+  revealArea.appendChild(fallbackSlot);
   stage.appendChild(revealArea);
+
+  const continueLabel = isRemediation
+    ? "Got It — Keep Going  [Space]"
+    : isIntro
+      ? "Got It — Practice  [Space]"
+      : "Next Letter  [Space]";
+
+  const actionArea = el("div", "drill-action-area");
+  const continueBtn = el("button", "btn btn-terracotta btn-reveal-main", {
+    type: "button",
+    text: continueLabel,
+    onClick: () => onGrade("learn")
+  });
+  actionArea.appendChild(continueBtn);
   stage.appendChild(actionArea);
+
   container.appendChild(stage);
+
+  // Auto-play sound on mount
+  triggerAudio();
 
   return {
     handleKey(e) {
-      if (e.code === "Space") {
+      if (e.code === "Space" || e.key === "Enter") {
         e.preventDefault();
-        doReveal();
+        onGrade("learn");
         return true;
       }
-      if ((e.key === "r" || e.key === "R") && revealed) {
+      if (e.key === "r" || e.key === "R") {
         e.preventDefault();
-        audio.playLetter(letter);
+        triggerAudio();
         return true;
-      }
-      if (revealed) {
-        if (e.key === "1") { e.preventDefault(); onGrade("again"); return true; }
-        if (e.key === "2") { e.preventDefault(); onGrade("good"); return true; }
       }
       return false;
+    },
+    cleanup() {
+      destroyed = true;
+      audio.stop();
     }
   };
 }
+
+export const renderSoundOutDrill = renderLearnCard;
 
 /**
  * Mode 2b: Sound Match (Letter -> 3 Sequential Auto-Play Phoneme Cards)
@@ -266,6 +294,7 @@ export function renderSoundMatchDrill(container, { card, letter, allLetters, car
   meta.appendChild(el("span", "badge badge-port", { text: portName }));
   stage.appendChild(meta);
 
+  stage.appendChild(buildStreakMeter(card, "l2p"));
   stage.appendChild(el("p", "drill-prompt", { text: "Listen to the 3 sounds and choose the one that matches this letter." }));
 
   const glyphWrap = el("div", `glyph-display ${card.form === "paired" ? "glyph-paired" : "glyph-single"}`);
@@ -497,9 +526,11 @@ export function renderSoundCheckDrill(container, { card, letter, allLetters, car
   meta.appendChild(el("span", "badge badge-mode", { text: "Sound Check" }));
   meta.appendChild(el("span", "badge badge-form", { text: getFormLabel(card.form) }));
   meta.appendChild(el("span", "badge badge-port", { text: portName }));
+  meta.appendChild(el("span", "badge badge-practice", { text: "Just for practice" }));
   stage.appendChild(meta);
 
   stage.appendChild(el("p", "drill-prompt", { text: "Does this letter make this sound?" }));
+  stage.appendChild(el("p", "practice-note", { text: "Just for practice — wins and misses here do not change mastery streaks." }));
 
   const glyphWrap = el("div", `glyph-display ${card.form === "paired" ? "glyph-paired" : "glyph-single"}`);
   glyphWrap.appendChild(el("span", "greek-glyph", { text: getGlyphForForm(letter, card.form) }));
@@ -590,7 +621,7 @@ export function renderSoundCheckDrill(container, { card, letter, allLetters, car
       }));
       const contBtn = el("button", "btn btn-terracotta", {
         type: "button",
-        text: "Continue (Re-queue)  [Enter]",
+        text: "Continue  [Enter]",
         onClick: () => onGrade("again")
       });
       feedbackSlot.appendChild(banner);
@@ -649,6 +680,7 @@ export function renderDictationDrill(container, { card, letter, allLetters, card
   meta.appendChild(el("span", "badge badge-port", { text: portName }));
   stage.appendChild(meta);
 
+  stage.appendChild(buildStreakMeter(card, "p2l"));
   stage.appendChild(el("p", "drill-prompt", { text: "Listen to the sound and pick the matching Greek letter." }));
 
   const audioControls = el("div", "dictation-audio-bar");
@@ -828,9 +860,11 @@ export function renderCaseMatchDrill(container, { card, letter, allLetters, card
   meta.appendChild(el("span", "badge badge-mode", { text: "Case Match" }));
   meta.appendChild(el("span", "badge badge-form", { text: `${getFormLabel(promptForm)} → ${getFormLabel(targetForm)}` }));
   meta.appendChild(el("span", "badge badge-port", { text: portName }));
+  meta.appendChild(el("span", "badge badge-practice", { text: "Just for practice" }));
   stage.appendChild(meta);
 
   stage.appendChild(el("p", "drill-prompt", { text: promptText }));
+  stage.appendChild(el("p", "practice-note", { text: "Just for practice — visual pairing does not affect mastery streaks." }));
 
   const glyphWrap = el("div", "glyph-display glyph-single");
   glyphWrap.appendChild(el("span", "greek-glyph", { text: getGlyphForForm(letter, promptForm) }));
@@ -874,7 +908,7 @@ export function renderCaseMatchDrill(container, { card, letter, allLetters, card
       }));
       const contBtn = el("button", "btn btn-terracotta", {
         type: "button",
-        text: "Continue (Re-queue)  [Enter]",
+        text: "Continue  [Enter]",
         onClick: () => onGrade("again")
       });
       feedbackSlot.appendChild(banner);
@@ -934,7 +968,7 @@ export function renderBlendingBoard(container, { blends, unlockedPorts, lettersB
     const locked = el("section", "card empty-state-card");
     locked.appendChild(el("h2", "", { text: "Blending Board Unlocks at Port 2" }));
     locked.appendChild(el("p", "", {
-      text: "Complete at least one successful Paired review for every letter in Athens (Port 1) to unlock Corinth and open the continuous decoding board. You can also toggle Unlock All Ports in Settings."
+      text: "Master enough letters in Athens (Port 1) to unlock Corinth and open the continuous decoding board. You can also toggle Unlock All Ports in Settings."
     }));
     locked.appendChild(el("button", "btn btn-primary", {
       type: "button",

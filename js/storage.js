@@ -5,7 +5,9 @@
 
 import {
   DEFAULT_SETTINGS,
+  MASTERY_STREAK_TARGET,
   MAX_INTERVAL_DAYS,
+  PORTS,
   addDaysISO,
   createCard,
   createInitialCards,
@@ -240,6 +242,7 @@ export function createDefaultProfile(profileId, letters, storageOverride) {
     version: SCHEMA_VERSION,
     profileId: meta.id,
     displayName: meta.name,
+    unlockedPortMax: 1,
     settings: { ...DEFAULT_SETTINGS },
     stats: createDefaultStats(),
     cards: createInitialCards(letters)
@@ -262,6 +265,15 @@ function normalizeCard(raw, fallbackId, lettersById) {
   const dueDate = rawDue && rawDue > maxDue ? maxDue : rawDue;
   const reps = Number.isFinite(raw.reps) && raw.reps >= 0 ? Math.round(raw.reps) : 0;
   const missCount = Number.isFinite(raw.missCount) && raw.missCount >= 0 ? Math.round(raw.missCount) : 0;
+  const migratedMastered = state === "mastered" || (form === "paired" && state === "split");
+  const clampStreak = (v) => (Number.isFinite(v) && v >= 0
+    ? Math.min(MASTERY_STREAK_TARGET, Math.round(v))
+    : (migratedMastered ? MASTERY_STREAK_TARGET : 0));
+  const streakL2P = clampStreak(raw.streakL2P);
+  const streakP2L = clampStreak(raw.streakP2L);
+  const consecutiveMisses = Number.isFinite(raw.consecutiveMisses) && raw.consecutiveMisses >= 0
+    ? Math.round(raw.consecutiveMisses)
+    : 0;
 
   return createCard({
     id,
@@ -272,7 +284,10 @@ function normalizeCard(raw, fallbackId, lettersById) {
     ease,
     dueDate,
     reps,
-    missCount
+    missCount,
+    streakL2P,
+    streakP2L,
+    consecutiveMisses
   });
 }
 
@@ -281,10 +296,14 @@ function normalizeSettings(rawSettings) {
   const newCardsPerDay = Number.isFinite(Number(s.newCardsPerDay))
     ? Math.max(1, Math.min(32, Math.round(Number(s.newCardsPerDay))))
     : DEFAULT_SETTINGS.newCardsPerDay;
+  const unlockMargin = s.unlockMargin !== undefined && Number.isFinite(Number(s.unlockMargin))
+    ? Math.max(0, Math.min(2, Math.round(Number(s.unlockMargin))))
+    : DEFAULT_SETTINGS.unlockMargin;
   return {
     showLetterNames: Boolean(s.showLetterNames),
     newCardsPerDay,
-    unlockAllPorts: Boolean(s.unlockAllPorts)
+    unlockAllPorts: Boolean(s.unlockAllPorts),
+    unlockMargin
   };
 }
 
@@ -315,10 +334,23 @@ function normalizeProfile(raw, profileId, letters, storageOverride) {
     }
   }
 
+  let unlockedPortMax = 1;
+  if (raw && Number.isFinite(Number(raw.unlockedPortMax))) {
+    unlockedPortMax = Math.max(1, Math.min(PORTS.length, Math.round(Number(raw.unlockedPortMax))));
+  } else {
+    // Legacy migration: infer highest unlocked port from reviewed cards
+    for (const card of Object.values(baseCards)) {
+      if (card.state !== "new" && lettersById[card.letterId]) {
+        unlockedPortMax = Math.max(unlockedPortMax, lettersById[card.letterId].port);
+      }
+    }
+  }
+
   return {
     version: SCHEMA_VERSION,
     profileId: meta.id,
     displayName: meta.name,
+    unlockedPortMax,
     settings: normalizeSettings(raw?.settings),
     stats: normalizeStats(raw?.stats),
     cards: baseCards

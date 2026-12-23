@@ -5,14 +5,18 @@
  */
 
 import {
+  MASTERY_STREAK_TARGET,
   PORTS,
   addDaysISO,
   buildDailyQueue,
+  getExpectedSplitForms,
   getLetterStatus,
   getMasterySummary,
   getPortProgress,
   getTodayISO,
+  getUnlockReadiness,
   getUnlockedPorts,
+  introduceCard,
   reviewCard
 } from "./srs.js";
 import {
@@ -45,9 +49,9 @@ import {
   renderBlendingBoard,
   renderCaseMatchDrill,
   renderDictationDrill,
+  renderLearnCard,
   renderSoundCheckDrill,
-  renderSoundMatchDrill,
-  renderSoundOutDrill
+  renderSoundMatchDrill
 } from "./drills.js";
 
 const SVG_NS = "http://www.w3.org/2000/svg";
@@ -236,13 +240,28 @@ function switchProfile(profileId) {
   state.session = null;
   markWelcomeSeen();
 
-  const unlocked = getUnlockedPorts(state.profile.cards, state.letters, state.profile.settings);
+  const unlocked = getUnlockedPorts(
+    state.profile.cards,
+    state.letters,
+    state.profile.settings,
+    state.profile.unlockedPortMax
+  );
   if (!unlocked.includes(state.selectedPortId)) {
     state.selectedPortId = unlocked[unlocked.length - 1] || 1;
   }
 
   showToast(`Switched to ${state.profile.displayName}'s voyage.`);
   render();
+}
+
+function unlockNextPort(portId) {
+  const target = PORTS.find((p) => p.id === portId);
+  if (!target) return;
+  state.profile.unlockedPortMax = Math.max(state.profile.unlockedPortMax || 1, portId);
+  state.selectedPortId = portId;
+  persist();
+  showToast(`New harbor unlocked: ${target.name} (${target.subtitle})!`, "success");
+  startStudySession({ portId, mode: state.selectedDrillMode, ignoreDailyNewCap: true });
 }
 
 function navigate(view) {
@@ -272,7 +291,13 @@ function startStudySession({
     state.profile.settings,
     state.profile.stats,
     todayStr,
-    { portId, practiceExtra, ignoreDailyNewCap, practiceMode }
+    {
+      portId,
+      practiceExtra,
+      ignoreDailyNewCap,
+      practiceMode,
+      unlockedPortMax: state.profile.unlockedPortMax
+    }
   );
 
   state.selectedDrillMode = mode;
@@ -284,9 +309,10 @@ function startStudySession({
     completedCount: 0,
     correctCount: 0,
     missedCount: 0,
+    turnIndex: 0,
+    remediationCardId: null,
     promotedLetters: [],
     masteredLetters: [],
-    unlockedPortsDuringSession: [],
     isPracticeExtra: built.isPracticeExtra,
     isBeyondDailyGoal: built.isBeyondDailyGoal
   };
@@ -294,16 +320,7 @@ function startStudySession({
   navigate("study");
 }
 
-function handleCardGraded(cardId, grade) {
-  const todayStr = getTodayISO();
-  const prevUnlocked = getUnlockedPorts(state.profile.cards, state.letters, state.profile.settings);
-  const prevCard = state.profile.cards[cardId];
-  const wasNew = prevCard && prevCard.state === "new";
-
-  const result = reviewCard(state.profile.cards, cardId, grade, state.lettersById, todayStr);
-  state.profile.cards = result.cards;
-
-  // Update stats & streak
+function touchStudyDay(todayStr) {
   const st = state.profile.stats;
   if (st.lastStudyDate !== todayStr) {
     const yesterday = addDaysISO(todayStr, -1);
@@ -311,34 +328,103 @@ function handleCardGraded(cardId, grade) {
     st.introducedToday = 0;
     st.lastStudyDate = todayStr;
   }
-  if (wasNew) {
-    st.introducedToday += 1;
+}
+
+function handleCardGraded(cardId, grade, mode = "sound-match") {
+  const todayStr = getTodayISO();
+  const sess = state.session;
+  if (!sess) return;
+
+  // 1. Ungraded Learn / Intro / Miss-Remediation card
+  if (mode === "learn") {
+    const wasRemediation = sess.remediationCardId === cardId;
+    const intro = introduceCard(state.profile.cards, cardId, todayStr);
+    state.profile.cards = intro.cards;
+    touchStudyDay(todayStr);
+
+    if (wasRemediation) {
+      sess.remediationCardId = null;
+      persist();
+      renderStudyView();
+      return;
+    }
+
+    sess.queue.shift();
+    sess.completedCount += 1;
+    if (intro.wasNew) {
+      state.profile.stats.introducedToday += 1;
+      if (sess.mode !== "learn") {
+        // Immediately queue the newly introduced letter for objective drilling in this session
+        const insertAt = Math.min(3, sess.queue.length);
+        sess.queue.splice(insertAt, 0, cardId);
+        sess.initialCount += 1;
+      }
+    }
+    persist();
+    renderStudyView();
+    return;
   }
-  st.totalReviews += 1;
+
+  // 2. Practice-only drills (Sound Check, Case Match): never change mastery streaks
+  if (mode === "sound-check" || mode === "case-match") {
+    reviewCard(state.profile.cards, cardId, grade, state.lettersById, todayStr, { direction: "practice" });
+    touchStudyDay(todayStr);
+    sess.queue.shift();
+    sess.completedCount += 1;
+    sess.turnIndex = (sess.turnIndex || 0) + 1;
+    persist();
+    renderStudyView();
+    return;
+  }
+
+  // 3. Objective mastery drills: Sound Match (L->P) and Dictation Tile (P->L)
+  const direction = mode === "dictation" ? "p2l" : "l2p";
+  const prevReadiness = getUnlockReadiness(
+    state.profile.cards,
+    state.letters,
+    state.profile.settings,
+    state.profile.unlockedPortMax
+  );
+
+  const result = reviewCard(state.profile.cards, cardId, grade, state.lettersById, todayStr, { direction });
+  state.profile.cards = result.cards;
+
+  touchStudyDay(todayStr);
+  state.profile.stats.totalReviews += 1;
   if (grade !== "again") {
-    st.totalCorrect += 1;
+    state.profile.stats.totalCorrect += 1;
   }
   persist();
 
   const letter = state.lettersById[result.updatedCard.letterId];
-  const sess = state.session;
   sess.queue.shift();
+  sess.turnIndex = (sess.turnIndex || 0) + 1;
 
   if (result.requeue) {
     sess.missedCount += 1;
-    const insertAt = Math.min(2, sess.queue.length);
+    const insertAt = Math.min(3, sess.queue.length);
     sess.queue.splice(insertAt, 0, cardId);
+    if (result.needsRemediation) {
+      sess.remediationCardId = cardId;
+    }
   } else {
     sess.completedCount += 1;
     sess.correctCount += 1;
   }
 
   if (result.promoted) {
+    // Drop any remaining queued copies of the retired paired card
+    const beforeLen = sess.queue.length;
+    sess.queue = sess.queue.filter((id) => id !== cardId);
+    const removed = beforeLen - sess.queue.length;
+    if (removed > 0) {
+      sess.initialCount = Math.max(sess.completedCount, sess.initialCount - removed);
+    }
     sess.promotedLetters.push(letter.name);
     const formsLabel = letter.final
       ? `${letter.upper}, ${letter.lower}, ${letter.final}`
       : `${letter.upper} & ${letter.lower}`;
-    showToast(`${letter.name} promoted to Split! Now practicing ${formsLabel} independently.`, "success");
+    showToast(`${letter.name} paired mastery complete! Now practicing ${formsLabel} independently.`, "success");
   }
 
   if (result.newlyMastered) {
@@ -346,14 +432,14 @@ function handleCardGraded(cardId, grade) {
     showToast(`${letter.name} (${result.updatedCard.form}) reached Mastered!`, "success");
   }
 
-  const nextUnlocked = getUnlockedPorts(state.profile.cards, state.letters, state.profile.settings);
-  if (nextUnlocked.length > prevUnlocked.length) {
-    const newPortId = nextUnlocked[nextUnlocked.length - 1];
-    const portMeta = PORTS.find((p) => p.id === newPortId);
-    if (portMeta) {
-      sess.unlockedPortsDuringSession.push(portMeta.name);
-      showToast(`New harbor unlocked: ${portMeta.name} (${portMeta.subtitle})!`, "success");
-    }
+  const nextReadiness = getUnlockReadiness(
+    state.profile.cards,
+    state.letters,
+    state.profile.settings,
+    state.profile.unlockedPortMax
+  );
+  if (!prevReadiness.canUnlockNext && nextReadiness.canUnlockNext && nextReadiness.nextPort) {
+    showToast(`${nextReadiness.nextPort.name} is ready to unlock! Finish this watch to set sail.`, "success");
   }
 
   renderStudyView();
@@ -831,17 +917,26 @@ function buildHarborSVG(unlockedPorts) {
     nameText.textContent = port.name;
     g.appendChild(nameText);
 
+    const readinessForMap = getUnlockReadiness(
+      state.profile.cards,
+      state.letters,
+      state.profile.settings,
+      state.profile.unlockedPortMax
+    );
+    const isNextPort = Boolean(readinessForMap.nextPort && readinessForMap.nextPort.id === port.id);
     const subText = svgEl("text", {
       x: textX,
       y: cardY + 34,
       "font-family": "Inter, sans-serif",
       "font-size": "10",
       "font-weight": "600",
-      fill: isUnlocked ? "#3E5063" : "#556473"
+      fill: isUnlocked ? "#3E5063" : (isNextPort && readinessForMap.canUnlockNext ? "#9B3F1F" : "#556473")
     });
     subText.textContent = isUnlocked
       ? `${progress.masteredCount}/${progress.total} mastered`
-      : `Port ${port.id - 1} required`;
+      : isNextPort
+        ? (readinessForMap.canUnlockNext ? "Ready to unlock!" : `Master ${readinessForMap.neededToUnlock} more`)
+        : `Port ${port.id - 1} required`;
     g.appendChild(subText);
 
     // Progressive 1/3rd pie-wedge harbor beacons aligned along bottom of right column
@@ -946,13 +1041,20 @@ function renderOnboardingView() {
 function renderMapView() {
   mainEl.innerHTML = "";
   const todayStr = getTodayISO();
-  const unlockedPorts = getUnlockedPorts(state.profile.cards, state.letters, state.profile.settings);
+  const readiness = getUnlockReadiness(
+    state.profile.cards,
+    state.letters,
+    state.profile.settings,
+    state.profile.unlockedPortMax
+  );
+  const unlockedPorts = readiness.unlockedPorts;
   const daily = buildDailyQueue(
     state.profile.cards,
     state.letters,
     state.profile.settings,
     state.profile.stats,
-    todayStr
+    todayStr,
+    { unlockedPortMax: state.profile.unlockedPortMax }
   );
   const summary = getMasterySummary(state.profile.cards, state.letters);
 
@@ -965,17 +1067,19 @@ function renderMapView() {
   const left = el("div");
   left.appendChild(el("div", "summary-greeting", { text: `${state.profile.displayName}'s Voyage Log` }));
   left.appendChild(el("h1", "summary-heading", {
-    text: daily.queue.length > 0
-      ? "Ready for today's crossing?"
-      : dailyGoalMetWithMore
-        ? "Daily goal reached — keep going?"
-        : "Today's watch is complete"
+    text: readiness.canUnlockNext && readiness.nextPort
+      ? `${readiness.nextPort.name} is ready to unlock!`
+      : daily.queue.length > 0
+        ? "Ready for today's crossing?"
+        : dailyGoalMetWithMore
+          ? "Daily goal reached — keep going?"
+          : "Today's watch is complete"
   }));
 
   const statsRow = el("div", "summary-stats");
   const statItems = [
-    [String(daily.dueCount), "Due Reviews"],
-    [String(daily.queue.length > 0 ? daily.newCount : daily.availableNewCount), daily.queue.length > 0 ? "Recommended New" : "More Ready"],
+    [String(daily.activeUnmasteredCount + daily.dueCount), "To Master"],
+    [String(daily.queue.length > 0 ? daily.newCount : daily.availableNewCount), daily.queue.length > 0 ? "New Queued" : "New Ready"],
     [`${state.profile.stats.streakDays || 0}d`, "Streak"],
     [`${summary.mastered}/${summary.total}`, "Mastered"]
   ];
@@ -996,14 +1100,32 @@ function renderMapView() {
   hero.appendChild(left);
 
   const right = el("div", "summary-cta");
-  if (daily.queue.length > 0) {
+  if (readiness.canUnlockNext && readiness.nextPort) {
+    right.appendChild(el("button", "btn btn-terracotta btn-voyage-cta", {
+      type: "button",
+      text: `⚓ Unlock ${readiness.nextPort.name}`,
+      onClick: () => unlockNextPort(readiness.nextPort.id)
+    }));
+    right.appendChild(el("span", "summary-cta-note", {
+      text: `${readiness.masteredUnlockedLetters}/${readiness.totalUnlockedLetters} unlocked letters mastered`
+    }));
+    if (daily.queue.length > 0) {
+      right.appendChild(el("button", "btn btn-secondary btn-sm", {
+        type: "button",
+        text: `Keep Reviewing (${daily.queue.length})`,
+        onClick: () => startStudySession({ portId: null, mode: "auto", practiceExtra: true, practiceMode: "review-only" })
+      }));
+    }
+  } else if (daily.queue.length > 0) {
     right.appendChild(el("button", "btn btn-voyage-cta", {
       type: "button",
       text: `Start Daily Voyage (${daily.queue.length})`,
       onClick: () => startStudySession({ portId: null, mode: "auto", practiceExtra: true })
     }));
     right.appendChild(el("span", "summary-cta-note", {
-      text: `${unlockedPorts.length} of ${PORTS.length} ports unlocked · Goal: ${maxBatch} new/day`
+      text: readiness.nextPort
+        ? `Master ${readiness.neededToUnlock} more to unlock ${readiness.nextPort.name}`
+        : `All ${PORTS.length} ports unlocked`
     }));
   } else if (dailyGoalMetWithMore) {
     right.appendChild(el("button", "btn btn-voyage-cta", {
@@ -1093,15 +1215,31 @@ function renderMapView() {
       text: state.profile.settings.showLetterNames ? letter.name : letter.cue.split(" (")[0]
     }));
     lCard.appendChild(meta);
+
+    if (status === "learning" || status === "split") {
+      const forms = status === "learning" ? ["paired"] : getExpectedSplitForms(letter);
+      const streakLine = forms.map((f) => {
+        const c = state.profile.cards[`${letter.id}:${f}`];
+        if (!c) return null;
+        if (c.state === "mastered") return `${f[0].toUpperCase()}★`;
+        const lbl = f === "paired" ? "Paired" : f === "upper" ? letter.upper : f === "lower" ? letter.lower : (letter.final || "ς");
+        return `${lbl} ${c.streakL2P || 0}/${MASTERY_STREAK_TARGET}·${c.streakP2L || 0}/${MASTERY_STREAK_TARGET}`;
+      }).filter(Boolean).join("  ");
+      if (streakLine) {
+        lCard.appendChild(el("div", "letter-card-streaks", { text: streakLine }));
+      }
+    }
     letterGrid.appendChild(lCard);
   }
   inspector.appendChild(letterGrid);
 
   const actions = el("div", "port-actions");
   if (portUnlocked) {
-    const unlockInfo = port.id < PORTS.length
-      ? `${portProgress.pairedReviewedCount}/${portProgress.total} paired reviewed (unlocks ${PORTS[port.id].name})`
-      : `${portProgress.pairedReviewedCount}/${portProgress.total} paired reviewed`;
+    const unlockInfo = readiness.nextPort
+      ? (readiness.canUnlockNext
+        ? `${readiness.nextPort.name} is ready to unlock!`
+        : `${readiness.masteredUnlockedLetters}/${readiness.totalUnlockedLetters} unlocked letters mastered (${readiness.neededToUnlock} more for ${readiness.nextPort.name})`)
+      : `${portProgress.masteredCount}/${portProgress.total} mastered`;
     actions.appendChild(el("span", "muted-text", { text: unlockInfo }));
 
     const modeBtns = el("div", "mode-buttons");
@@ -1114,10 +1252,24 @@ function renderMapView() {
       }));
     }
     actions.appendChild(modeBtns);
+  } else if (readiness.canUnlockNext && readiness.nextPort && readiness.nextPort.id === port.id) {
+    actions.appendChild(el("div", "unlock-ready-banner", {
+      text: `${readiness.masteredUnlockedLetters} of ${readiness.totalUnlockedLetters} unlocked letters are mastered — ${port.name} is ready to open!`
+    }));
+    actions.appendChild(el("button", "btn btn-terracotta", {
+      type: "button",
+      text: `⚓ Unlock & Sail to ${port.name}`,
+      onClick: () => unlockNextPort(port.id)
+    }));
   } else {
-    const prevPort = PORTS[port.id - 2];
+    const isImmediateNext = readiness.nextPort && readiness.nextPort.id === port.id;
+    const ruleText = readiness.unlockMargin === 0
+      ? "all"
+      : `all but ${readiness.unlockMargin}`;
     actions.appendChild(el("div", "lock-banner", {
-      text: `Complete at least one successful Paired review for every letter in ${prevPort.name} (Port ${prevPort.id}) to unlock ${port.name}, or enable "Unlock All Ports" in Settings.`
+      text: isImmediateNext
+        ? `Master ${ruleText} currently unlocked letters (${readiness.masteredUnlockedLetters}/${readiness.totalUnlockedLetters} mastered — ${readiness.neededToUnlock} more needed) to unlock ${port.name}, or enable "Unlock All Ports" in Settings.`
+        : `Unlock previous islands first (${readiness.masteredUnlockedLetters}/${readiness.totalUnlockedLetters} unlocked letters mastered).`
     }));
   }
   inspector.appendChild(actions);
@@ -1136,7 +1288,7 @@ function renderStudyView() {
       state.profile.settings,
       state.profile.stats,
       todayStr,
-      { practiceExtra: true }
+      { practiceExtra: true, unlockedPortMax: state.profile.unlockedPortMax }
     );
     state.session = {
       portId: null,
@@ -1146,9 +1298,10 @@ function renderStudyView() {
       completedCount: 0,
       correctCount: 0,
       missedCount: 0,
+      turnIndex: 0,
+      remediationCardId: null,
       promotedLetters: [],
       masteredLetters: [],
-      unlockedPortsDuringSession: [],
       isPracticeExtra: built.isPracticeExtra
     };
   }
@@ -1192,15 +1345,20 @@ function renderStudyView() {
   modeSection.appendChild(el("div", "study-sidebar-heading", { text: "Drill Mode" }));
   const modeBar = el("div", "drill-mode-bar");
   for (const m of DRILL_MODES) {
-    modeBar.appendChild(el("button", `pill-btn ${sess.mode === m.id ? "active" : ""}`, {
+    const btn = el("button", `pill-btn mode-pill-btn ${sess.mode === m.id ? "active" : ""}`, {
       type: "button",
-      text: m.label,
       onClick: () => {
         sess.mode = m.id;
+        sess.remediationCardId = null;
         state.selectedDrillMode = m.id;
         renderStudyView();
       }
-    }));
+    });
+    btn.appendChild(el("span", "", { text: m.label }));
+    if (m.tag && m.id !== "auto") {
+      btn.appendChild(el("span", "mode-pill-tag", { text: m.tag }));
+    }
+    modeBar.appendChild(btn);
   }
   modeSection.appendChild(modeBar);
   sidebar.appendChild(modeSection);
@@ -1237,35 +1395,69 @@ function renderStudyView() {
       done.appendChild(stats);
     }
 
+    const readiness = getUnlockReadiness(
+      state.profile.cards,
+      state.letters,
+      state.profile.settings,
+      state.profile.unlockedPortMax
+    );
     const nextAvailable = buildDailyQueue(
       state.profile.cards,
       state.letters,
       state.profile.settings,
       state.profile.stats,
       getTodayISO(),
-      { ignoreDailyNewCap: true }
+      { ignoreDailyNewCap: true, unlockedPortMax: state.profile.unlockedPortMax }
     );
-    const newlyUnlockedName = sess.unlockedPortsDuringSession.length > 0
-      ? sess.unlockedPortsDuringSession[sess.unlockedPortsDuringSession.length - 1]
-      : null;
-    const newlyUnlockedPort = newlyUnlockedName
-      ? PORTS.find((p) => p.name === newlyUnlockedName)
-      : null;
     const maxBatch = Math.max(1, Number(state.profile.settings.newCardsPerDay) || 4);
 
-    const completeActions = [];
-    if (newlyUnlockedPort) {
-      completeActions.push({
-        label: `Continue to ${newlyUnlockedPort.name}`,
-        cls: "btn btn-terracotta",
-        run: () => startStudySession({ portId: newlyUnlockedPort.id, mode: sess.mode, ignoreDailyNewCap: true })
+    if (readiness.nextPort) {
+      const progressNote = el("p", "unlock-progress-note", {
+        text: readiness.canUnlockNext
+          ? `All set! ${readiness.masteredUnlockedLetters} of ${readiness.totalUnlockedLetters} unlocked letters mastered — ${readiness.nextPort.name} is ready to unlock.`
+          : `Island mastery: ${readiness.masteredUnlockedLetters} / ${readiness.totalUnlockedLetters} unlocked letters mastered. Master ${readiness.neededToUnlock} more to unlock ${readiness.nextPort.name}.`
       });
+      done.appendChild(progressNote);
+    }
+
+    const completeActions = [];
+    if (readiness.canUnlockNext && readiness.nextPort) {
+      completeActions.push({
+        label: `⚓ Unlock & Sail to ${readiness.nextPort.name}`,
+        cls: "btn btn-terracotta",
+        run: () => unlockNextPort(readiness.nextPort.id)
+      });
+      completeActions.push({
+        label: "Keep Reviewing Current Letters",
+        cls: "btn btn-secondary",
+        run: () => startStudySession({ portId: sess.portId, mode: sess.mode, practiceExtra: true, practiceMode: "review-only" })
+      });
+    } else if (nextAvailable.activeUnmasteredCount > 0 || nextAvailable.dueCount > 0) {
+      completeActions.push({
+        label: "Continue Mastering Current Letters",
+        cls: "btn btn-terracotta",
+        run: () => startStudySession({ portId: sess.portId, mode: sess.mode, practiceExtra: true, practiceMode: "review-only" })
+      });
+      if (nextAvailable.availableNewCount > 0) {
+        const nextCount = Math.min(maxBatch, nextAvailable.availableNewCount);
+        completeActions.push({
+          label: `Introduce Next ${nextCount} New`,
+          cls: "btn btn-secondary",
+          run: () => startStudySession({ portId: null, mode: sess.mode, ignoreDailyNewCap: true })
+        });
+      }
     } else if (nextAvailable.availableNewCount > 0) {
       const nextCount = Math.min(maxBatch, nextAvailable.availableNewCount);
       completeActions.push({
-        label: `Continue: Next ${nextCount} New`,
+        label: `Introduce Next ${nextCount} New`,
         cls: "btn btn-terracotta",
         run: () => startStudySession({ portId: null, mode: sess.mode, ignoreDailyNewCap: true })
+      });
+    } else {
+      completeActions.push({
+        label: "Practice Review Round",
+        cls: "btn btn-terracotta",
+        run: () => startStudySession({ portId: sess.portId, mode: sess.mode, practiceExtra: true, practiceMode: "review-only" })
       });
     }
     completeActions.push({
@@ -1275,11 +1467,6 @@ function renderStudyView() {
         state.session = null;
         navigate("map");
       }
-    });
-    completeActions.push({
-      label: "Review Learned Cards",
-      cls: "btn btn-secondary",
-      run: () => startStudySession({ portId: sess.portId, mode: sess.mode, practiceExtra: true, practiceMode: "review-only" })
     });
 
     const btns = el("div", "welcome-actions");
@@ -1327,27 +1514,34 @@ function renderStudyView() {
     return;
   }
 
-  const cardId = sess.queue[0];
+  const isRemediation = Boolean(sess.remediationCardId && state.profile.cards[sess.remediationCardId]);
+  const cardId = isRemediation ? sess.remediationCardId : sess.queue[0];
   const card = state.profile.cards[cardId];
   const letter = card ? state.lettersById[card.letterId] : null;
   if (!card || !letter) {
-    sess.queue.shift();
+    if (isRemediation) sess.remediationCardId = null;
+    else sess.queue.shift();
     renderStudyView();
     return;
   }
 
   const letterPort = PORTS.find((p) => p.id === letter.port) || PORTS[0];
-  const unlockedPorts = getUnlockedPorts(state.profile.cards, state.letters, state.profile.settings);
+  const unlockedPorts = getUnlockedPorts(
+    state.profile.cards,
+    state.letters,
+    state.profile.settings,
+    state.profile.unlockedPortMax
+  );
   const targetKind = letter.kind || "letter";
   const sameKindAll = state.letters.filter((l) => (l.kind || "letter") === targetKind);
   const sameKindUnlocked = sameKindAll.filter((l) => unlockedPorts.includes(l.port));
   const poolForDrills = sameKindUnlocked.length >= 6 ? sameKindUnlocked : sameKindAll;
-  const mode = pickExerciseMode(card, sess.mode, sess.completedCount);
+  const mode = pickExerciseMode(card, sess.mode, sess.turnIndex || 0, { remediation: isRemediation });
 
   const stageHost = el("div");
   stage.appendChild(stageHost);
 
-  const onGrade = (grade) => handleCardGraded(cardId, grade);
+  const onGrade = (grade) => handleCardGraded(cardId, grade, mode);
   const params = {
     card,
     letter,
@@ -1356,7 +1550,8 @@ function renderStudyView() {
     settings: state.profile.settings,
     audio,
     portName: letterPort.name,
-    onGrade
+    onGrade,
+    reason: isRemediation ? "remediation" : (card.state === "new" ? "intro" : "manual")
   };
 
   let controller;
@@ -1369,7 +1564,7 @@ function renderStudyView() {
   } else if (mode === "case-match") {
     controller = renderCaseMatchDrill(stageHost, params);
   } else {
-    controller = renderSoundOutDrill(stageHost, params);
+    controller = renderLearnCard(stageHost, params);
   }
   state.activeKeyHandler = controller.handleKey;
   state.activeDrillCleanup = typeof controller.cleanup === "function" ? controller.cleanup : null;
@@ -1377,7 +1572,12 @@ function renderStudyView() {
 
 function renderBlendingView() {
   mainEl.innerHTML = "";
-  const unlockedPorts = getUnlockedPorts(state.profile.cards, state.letters, state.profile.settings);
+  const unlockedPorts = getUnlockedPorts(
+    state.profile.cards,
+    state.letters,
+    state.profile.settings,
+    state.profile.unlockedPortMax
+  );
   const controller = renderBlendingBoard(mainEl, {
     blends: state.blends,
     unlockedPorts,
@@ -1475,6 +1675,30 @@ function renderSettingsView() {
   rowNew.appendChild(newInfo);
   rowNew.appendChild(newInput);
   studyCard.appendChild(rowNew);
+
+  // Select: Next Island Unlock Requirement
+  const rowMargin = el("div", "setting-row");
+  const marginInfo = el("div");
+  marginInfo.appendChild(el("div", "setting-label", { text: "Next Island Unlock Rule" }));
+  marginInfo.appendChild(el("div", "setting-help", { text: "How many unlocked letters (across all islands) must be mastered before the next island opens." }));
+  const marginSelect = el("select", "select-input", {
+    id: "setting-unlock-margin",
+    name: "unlockMargin",
+    "aria-label": "Next Island Unlock Rule"
+  });
+  for (const [val, label] of [["2", "All but 2 mastered"], ["1", "All but 1 mastered"], ["0", "All mastered"]]) {
+    const opt = el("option", "", { value: val, text: label });
+    if (String(state.profile.settings.unlockMargin ?? 2) === val) opt.selected = true;
+    marginSelect.appendChild(opt);
+  }
+  marginSelect.addEventListener("change", () => {
+    state.profile.settings.unlockMargin = Number(marginSelect.value);
+    persist();
+    showToast(`Unlock rule updated to ${marginSelect.options[marginSelect.selectedIndex].text.toLowerCase()}.`);
+  });
+  rowMargin.appendChild(marginInfo);
+  rowMargin.appendChild(marginSelect);
+  studyCard.appendChild(rowMargin);
   grid.appendChild(studyCard);
 
   // Audio & Profile Backup Card

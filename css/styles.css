@@ -2111,3 +2111,133 @@ kbd {
     max-width: 680px;
   }
 }
+
+/* ---------- Streak Mastery Meter & Practice-Only Badges ---------- */
+
+.badge-practice {
+  background: var(--bg-sand);
+  color: var(--ink-muted);
+  border: 1px dashed var(--border-strong);
+}
+
+.practice-note {
+  margin: -10px 0 14px;
+  font-size: 0.8rem;
+  font-style: italic;
+  color: var(--ink-muted);
+}
+
+.streak-meter {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  margin: -4px 0 14px;
+}
+
+.streak-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: var(--bg-parchment);
+  border: 1px solid var(--border);
+  font-size: 0.76rem;
+  font-weight: 600;
+  color: var(--ink-muted);
+}
+
+.streak-pill.is-active {
+  border-color: var(--navy);
+  background: var(--sea-light);
+  color: var(--navy);
+}
+
+.streak-pill.is-complete {
+  border-color: #1B7A68;
+  background: #E5F4F0;
+  color: #125447;
+}
+
+.streak-pill-mastered {
+  border-color: #1B7A68;
+  background: #E5F4F0;
+  color: #125447;
+}
+
+.streak-pips {
+  display: inline-flex;
+  gap: 3px;
+}
+
+.streak-pip {
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  border: 1.5px solid var(--border-strong);
+  background: transparent;
+}
+
+.streak-pill.is-active .streak-pip {
+  border-color: var(--navy-soft);
+}
+
+.streak-pip.filled {
+  background: var(--terracotta);
+  border-color: var(--terracotta-dark);
+}
+
+.streak-pill.is-complete .streak-pip.filled {
+  background: #1B7A68;
+  border-color: #125447;
+}
+
+.streak-count {
+  font-variant-numeric: tabular-nums;
+}
+
+.mode-pill-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.mode-pill-tag {
+  font-size: 0.66rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  opacity: 0.72;
+}
+
+.unlock-ready-banner {
+  padding: 10px 14px;
+  border-radius: var(--radius-sm);
+  background: #E5F4F0;
+  border: 1px solid #1B7A68;
+  color: #125447;
+  font-size: 0.9rem;
+  font-weight: 600;
+}
+
+.unlock-progress-note {
+  margin: 0 auto 16px;
+  padding: 8px 14px;
+  max-width: 520px;
+  border-radius: var(--radius-sm);
+  background: var(--bg-parchment);
+  border: 1px solid var(--border);
+  font-size: 0.88rem;
+  color: var(--navy);
+  font-weight: 500;
+}
+
+.letter-card-streaks {
+  margin-top: 4px;
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: var(--ink-muted);
+  font-variant-numeric: tabular-nums;
+}
