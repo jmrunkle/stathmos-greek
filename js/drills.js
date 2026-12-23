@@ -562,14 +562,14 @@ export function renderSoundCheckDrill(container, { card, letter, allLetters, car
   playBtn.addEventListener("click", tryPlay);
 
   const actions = el("div", "grade-row sound-check-actions");
-  const noBtn = el("button", "btn grade-btn grade-again", {
+  const noBtn = el("button", "btn grade-btn sound-check-no", {
     type: "button",
     onClick: () => answer(false)
   });
   noBtn.appendChild(el("span", "grade-label", { text: "No" }));
   noBtn.appendChild(el("span", "grade-sub", { text: "Different sound  [1]" }));
 
-  const yesBtn = el("button", "btn grade-btn grade-good", {
+  const yesBtn = el("button", "btn grade-btn sound-check-yes", {
     type: "button",
     onClick: () => answer(true)
   });
@@ -592,8 +592,11 @@ export function renderSoundCheckDrill(container, { card, letter, allLetters, car
     audio.stop();
 
     const correct = userSaidYes === actualIsMatch;
+    const chosenBtn = userSaidYes ? yesBtn : noBtn;
+    const otherBtn = userSaidYes ? noBtn : yesBtn;
     if (correct) {
-      (userSaidYes ? yesBtn : noBtn).classList.add("tile-correct");
+      chosenBtn.classList.add("tile-correct");
+      otherBtn.classList.add("tile-dim");
       feedbackSlot.innerHTML = "";
       const msg = el("div", "feedback-banner feedback-good");
       if (actualIsMatch) {
@@ -610,7 +613,8 @@ export function renderSoundCheckDrill(container, { card, letter, allLetters, car
       }, 820);
     } else {
       missedOnce = true;
-      (userSaidYes ? yesBtn : noBtn).classList.add("tile-wrong");
+      chosenBtn.classList.add("tile-wrong");
+      otherBtn.classList.add("tile-reveal-correct");
       audio.playLetter(letter);
       feedbackSlot.innerHTML = "";
       const banner = el("div", "feedback-banner feedback-miss");
