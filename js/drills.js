@@ -27,9 +27,9 @@ export function pickExerciseMode(card, selectedMode = "auto", turnIndex = 0, opt
   if (!card || card.state === "new") {
     return "learn";
   }
-  // Keep Sound Check in Auto-Rotate as a practice-only warm-up every 4th turn on unmastered cards
+  // Keep Sound Check and Case Match in Auto-Rotate as alternating practice-only warm-ups every 4th turn on unmastered cards
   if (card.state !== "mastered" && turnIndex > 0 && turnIndex % 4 === 3) {
-    return "sound-check";
+    return Math.floor(turnIndex / 4) % 2 === 0 ? "sound-check" : "case-match";
   }
   if (card.state === "mastered") {
     return Math.abs((card.reps || 0) + turnIndex) % 2 === 0 ? "sound-match" : "dictation";
@@ -864,7 +864,7 @@ export function renderCaseMatchDrill(container, { card, letter, allLetters, card
   stage.appendChild(meta);
 
   stage.appendChild(el("p", "drill-prompt", { text: promptText }));
-  stage.appendChild(el("p", "practice-note", { text: "Just for practice — visual pairing does not affect mastery streaks." }));
+  stage.appendChild(el("p", "practice-note", { text: "Just for practice — wins and misses here do not change mastery streaks." }));
 
   const glyphWrap = el("div", "glyph-display glyph-single");
   glyphWrap.appendChild(el("span", "greek-glyph", { text: getGlyphForForm(letter, promptForm) }));
