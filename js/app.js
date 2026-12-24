@@ -1058,6 +1058,62 @@ function renderOnboardingView() {
   setTimeout(() => input.focus(), 20);
 }
 
+function buildStreakDirGroup(icon, value, target, label) {
+  const isComplete = value >= target;
+  const dir = el("span", `letter-streak-dir ${isComplete ? "is-complete" : ""}`, {
+    title: `${label}: ${value}/${target}`,
+    "aria-label": `${label}: ${value} of ${target}`
+  });
+  dir.appendChild(el("span", "letter-streak-icon", { "aria-hidden": "true", text: icon }));
+  const pips = el("span", "streak-pips");
+  for (let i = 0; i < target; i += 1) {
+    pips.appendChild(el("span", `streak-pip ${i < value ? "filled" : ""}`));
+  }
+  dir.appendChild(pips);
+  return dir;
+}
+
+function buildCardStreakRows(letter, status, cards) {
+  const wrap = el("div", "letter-card-streaks");
+  if (status === "learning") {
+    const c = cards[`${letter.id}:paired`];
+    if (!c) return null;
+    const target = getStreakTarget(c);
+    const row = el("div", "letter-streak-row is-paired");
+    const dirs = el("div", "letter-streak-dirs");
+    dirs.appendChild(buildStreakDirGroup("🔊", c.streakL2P || 0, target, "Sound Match (Letter → Sound)"));
+    dirs.appendChild(buildStreakDirGroup("🔤", c.streakP2L || 0, target, "Dictation Tile (Sound → Letter)"));
+    row.appendChild(dirs);
+    wrap.appendChild(row);
+    return wrap;
+  }
+
+  const forms = getExpectedSplitForms(letter);
+  let hasAny = false;
+  for (const f of forms) {
+    const c = cards[`${letter.id}:${f}`];
+    if (!c) continue;
+    hasAny = true;
+    const target = getStreakTarget(c);
+    const isMastered = c.state === "mastered";
+    const glyph = f === "upper" ? letter.upper : f === "lower" ? letter.lower : (letter.final || "ς");
+    const l2p = isMastered ? target : (c.streakL2P || 0);
+    const p2l = isMastered ? target : (c.streakP2L || 0);
+
+    const row = el("div", `letter-streak-row ${isMastered ? "is-form-mastered" : ""}`);
+    row.appendChild(el("span", "letter-streak-glyph", { text: glyph }));
+    const dirs = el("div", "letter-streak-dirs");
+    dirs.appendChild(buildStreakDirGroup("🔊", l2p, target, `${glyph} Sound Match (Letter → Sound)`));
+    dirs.appendChild(buildStreakDirGroup("🔤", p2l, target, `${glyph} Dictation Tile (Sound → Letter)`));
+    if (isMastered) {
+      dirs.appendChild(el("span", "letter-streak-check", { "aria-label": "Mastered", text: "✓" }));
+    }
+    row.appendChild(dirs);
+    wrap.appendChild(row);
+  }
+  return hasAny ? wrap : null;
+}
+
 function renderMapView() {
   mainEl.innerHTML = "";
   const todayStr = getTodayISO();
@@ -1237,17 +1293,9 @@ function renderMapView() {
     lCard.appendChild(meta);
 
     if (status === "learning" || status === "split") {
-      const forms = status === "learning" ? ["paired"] : getExpectedSplitForms(letter);
-      const streakLine = forms.map((f) => {
-        const c = state.profile.cards[`${letter.id}:${f}`];
-        if (!c) return null;
-        if (c.state === "mastered") return `${f[0].toUpperCase()}★`;
-        const lbl = f === "paired" ? "Paired" : f === "upper" ? letter.upper : f === "lower" ? letter.lower : (letter.final || "ς");
-        const target = getStreakTarget(c);
-        return `${lbl} ${c.streakL2P || 0}/${target}·${c.streakP2L || 0}/${target}`;
-      }).filter(Boolean).join("  ");
-      if (streakLine) {
-        lCard.appendChild(el("div", "letter-card-streaks", { text: streakLine }));
+      const streakRows = buildCardStreakRows(letter, status, state.profile.cards);
+      if (streakRows) {
+        lCard.appendChild(streakRows);
       }
     }
     letterGrid.appendChild(lCard);

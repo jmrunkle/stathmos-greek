@@ -2283,9 +2283,66 @@ kbd {
 }
 
 .letter-card-streaks {
-  margin-top: 4px;
-  font-size: 0.72rem;
-  font-weight: 600;
-  color: var(--ink-muted);
-  font-variant-numeric: tabular-nums;
+  margin-top: auto;
+  padding-top: 8px;
+  border-top: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.letter-streak-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.letter-streak-row.is-paired {
+  justify-content: center;
+  gap: 14px;
+}
+
+.letter-streak-glyph {
+  font-family: var(--font-greek);
+  font-size: 1rem;
+  font-weight: 700;
+  color: var(--navy);
+  min-width: 1.35em;
+  line-height: 1;
+}
+
+.letter-streak-dirs {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.letter-streak-dir {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.letter-streak-icon {
+  font-size: 0.78rem;
+  line-height: 1;
+  opacity: 0.85;
+}
+
+.letter-streak-dir.is-complete .streak-pip.filled,
+.letter-streak-row.is-form-mastered .streak-pip.filled {
+  background: #1B7A68;
+  border-color: #125447;
+}
+
+.letter-streak-row.is-form-mastered .letter-streak-glyph {
+  color: #125447;
+}
+
+.letter-streak-check {
+  font-size: 0.76rem;
+  font-weight: 700;
+  color: #1B7A68;
+  line-height: 1;
 }
