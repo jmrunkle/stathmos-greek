@@ -5,12 +5,12 @@
 
 import {
   DEFAULT_SETTINGS,
-  MASTERY_STREAK_TARGET,
   MAX_INTERVAL_DAYS,
   PORTS,
   addDaysISO,
   createCard,
   createInitialCards,
+  getStreakTarget,
   getTodayISO
 } from "./srs.js";
 
@@ -267,9 +267,10 @@ function normalizeCard(raw, fallbackId, lettersById) {
   const reps = Number.isFinite(raw.reps) && raw.reps >= 0 ? Math.round(raw.reps) : 0;
   const missCount = Number.isFinite(raw.missCount) && raw.missCount >= 0 ? Math.round(raw.missCount) : 0;
   const migratedMastered = state === "mastered" || (form === "paired" && state === "split");
+  const streakTarget = getStreakTarget(form);
   const clampStreak = (v) => (Number.isFinite(v) && v >= 0
-    ? Math.min(MASTERY_STREAK_TARGET, Math.round(v))
-    : (migratedMastered ? MASTERY_STREAK_TARGET : 0));
+    ? Math.min(streakTarget, Math.round(v))
+    : (migratedMastered ? streakTarget : 0));
   const streakL2P = clampStreak(raw.streakL2P);
   const streakP2L = clampStreak(raw.streakP2L);
   const consecutiveMisses = Number.isFinite(raw.consecutiveMisses) && raw.consecutiveMisses >= 0

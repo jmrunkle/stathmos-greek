@@ -79,7 +79,14 @@ export const DEFAULT_SETTINGS = {
   unlockMargin: 2
 };
 
-export const MASTERY_STREAK_TARGET = 5;
+export const PAIRED_STREAK_TARGET = 3;
+export const SPLIT_STREAK_TARGET = 2;
+export const MASTERY_STREAK_TARGET = PAIRED_STREAK_TARGET;
+
+export function getStreakTarget(cardOrForm) {
+  const form = typeof cardOrForm === "string" ? cardOrForm : cardOrForm?.form;
+  return form === "paired" ? PAIRED_STREAK_TARGET : SPLIT_STREAK_TARGET;
+}
 export const MAX_INTERVAL_EARLY_REPS = 7;
 export const MATURE_REPS_THRESHOLD = 5;
 export const MAX_INTERVAL_DAYS = 30;
@@ -253,6 +260,7 @@ export function reviewCard(cards, cardId, grade, lettersById, todayStr = getToda
   let nextConsecutiveMisses = existing.consecutiveMisses || 0;
   let nextStreakL2P = existing.streakL2P || 0;
   let nextStreakP2L = existing.streakP2L || 0;
+  const target = getStreakTarget(existing);
   let nextIntervalDays = existing.intervalDays || 0;
   let nextState = existing.state;
   let dueDate = todayStr;
@@ -271,11 +279,12 @@ export function reviewCard(cards, cardId, grade, lettersById, todayStr = getToda
     dueDate = todayStr;
 
     if (prevState === "mastered") {
-      // Maintenance miss: demote only the missed direction to 3/5 and return to split review
+      // Maintenance miss: demote only the missed direction (2 passes to re-master) and return to split review
+      const demotedStreak = Math.max(0, target - 2);
       if (direction === "p2l") {
-        nextStreakP2L = Math.min(nextStreakP2L, 3);
+        nextStreakP2L = Math.min(nextStreakP2L, demotedStreak);
       } else {
-        nextStreakL2P = Math.min(nextStreakL2P, 3);
+        nextStreakL2P = Math.min(nextStreakL2P, demotedStreak);
       }
       nextState = "split";
       nextIntervalDays = 3;
@@ -295,8 +304,8 @@ export function reviewCard(cards, cardId, grade, lettersById, todayStr = getToda
 
     if (prevState === "mastered") {
       // Maintenance pass: advance SRS interval (3 -> 7 -> 14 -> 30) unless early
-      nextStreakL2P = MASTERY_STREAK_TARGET;
-      nextStreakP2L = MASTERY_STREAK_TARGET;
+      nextStreakL2P = target;
+      nextStreakP2L = target;
       nextState = "mastered";
       if (early) {
         nextIntervalDays = Math.min(MAX_INTERVAL_DAYS, Math.max(1, existing.intervalDays || 3));
@@ -312,13 +321,13 @@ export function reviewCard(cards, cardId, grade, lettersById, todayStr = getToda
       dueDate = addDaysISO(todayStr, nextIntervalDays);
     } else {
       if (direction === "p2l") {
-        nextStreakP2L = Math.min(MASTERY_STREAK_TARGET, nextStreakP2L + 1);
+        nextStreakP2L = Math.min(target, nextStreakP2L + 1);
       } else {
-        nextStreakL2P = Math.min(MASTERY_STREAK_TARGET, nextStreakL2P + 1);
+        nextStreakL2P = Math.min(target, nextStreakL2P + 1);
       }
 
       if (existing.form === "paired") {
-        if (nextStreakL2P >= MASTERY_STREAK_TARGET && nextStreakP2L >= MASTERY_STREAK_TARGET) {
+        if (nextStreakL2P >= target && nextStreakP2L >= target) {
           // Paired mastery reached -> retire paired card and spawn independent split cards
           nextState = "split";
           promoted = true;
@@ -352,7 +361,7 @@ export function reviewCard(cards, cardId, grade, lettersById, todayStr = getToda
         }
       } else {
         // Independent Split card
-        if (nextStreakL2P >= MASTERY_STREAK_TARGET && nextStreakP2L >= MASTERY_STREAK_TARGET) {
+        if (nextStreakL2P >= target && nextStreakP2L >= target) {
           nextState = "mastered";
           newlyMastered = true;
           nextIntervalDays = 3;

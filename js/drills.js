@@ -3,7 +3,7 @@
  * Pure selection helpers + accessible, touch- and keyboard-friendly DOM renderers.
  */
 
-import { MASTERY_STREAK_TARGET, getLetterMissCount } from "./srs.js";
+import { getLetterMissCount, getStreakTarget } from "./srs.js";
 
 export const DRILL_MODES = [
   { id: "auto", label: "Auto-Rotate", shortLabel: "Auto", tag: "mastery" },
@@ -34,10 +34,11 @@ export function pickExerciseMode(card, selectedMode = "auto", turnIndex = 0, opt
   if (card.state === "mastered") {
     return Math.abs((card.reps || 0) + turnIndex) % 2 === 0 ? "sound-match" : "dictation";
   }
+  const target = getStreakTarget(card);
   const l2p = card.streakL2P || 0;
   const p2l = card.streakP2L || 0;
-  if (l2p >= MASTERY_STREAK_TARGET && p2l < MASTERY_STREAK_TARGET) return "dictation";
-  if (p2l >= MASTERY_STREAK_TARGET && l2p < MASTERY_STREAK_TARGET) return "sound-match";
+  if (l2p >= target && p2l < target) return "dictation";
+  if (p2l >= target && l2p < target) return "sound-match";
   if (l2p < p2l) return "sound-match";
   if (p2l < l2p) return "dictation";
   return Math.abs(turnIndex + (card.reps || 0)) % 2 === 0 ? "sound-match" : "dictation";
@@ -154,19 +155,20 @@ function buildStreakMeter(card, activeDirection = null) {
     { id: "p2l", label: "Tile", value: card.streakP2L || 0 }
   ];
 
+  const target = getStreakTarget(card);
   for (const d of dirs) {
     const isActive = activeDirection === d.id;
-    const isComplete = d.value >= MASTERY_STREAK_TARGET;
+    const isComplete = d.value >= target;
     const pill = el("div", `streak-pill ${isActive ? "is-active" : ""} ${isComplete ? "is-complete" : ""}`);
     pill.appendChild(el("span", "streak-label", { text: d.label }));
     const pips = el("span", "streak-pips", {
-      "aria-label": `${d.label} streak ${d.value} of ${MASTERY_STREAK_TARGET}`
+      "aria-label": `${d.label} streak ${d.value} of ${target}`
     });
-    for (let i = 0; i < MASTERY_STREAK_TARGET; i += 1) {
+    for (let i = 0; i < target; i += 1) {
       pips.appendChild(el("span", `streak-pip ${i < d.value ? "filled" : ""}`));
     }
     pill.appendChild(pips);
-    pill.appendChild(el("span", "streak-count", { text: `${d.value}/${MASTERY_STREAK_TARGET}` }));
+    pill.appendChild(el("span", "streak-count", { text: `${d.value}/${target}` }));
     wrap.appendChild(pill);
   }
   return wrap;

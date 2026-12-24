@@ -5,7 +5,6 @@
  */
 
 import {
-  MASTERY_STREAK_TARGET,
   PORTS,
   addDaysISO,
   buildDailyQueue,
@@ -13,6 +12,7 @@ import {
   getLetterStatus,
   getMasterySummary,
   getPortProgress,
+  getStreakTarget,
   getTodayISO,
   getUnlockReadiness,
   getUnlockedPorts,
@@ -1243,7 +1243,8 @@ function renderMapView() {
         if (!c) return null;
         if (c.state === "mastered") return `${f[0].toUpperCase()}★`;
         const lbl = f === "paired" ? "Paired" : f === "upper" ? letter.upper : f === "lower" ? letter.lower : (letter.final || "ς");
-        return `${lbl} ${c.streakL2P || 0}/${MASTERY_STREAK_TARGET}·${c.streakP2L || 0}/${MASTERY_STREAK_TARGET}`;
+        const target = getStreakTarget(c);
+        return `${lbl} ${c.streakL2P || 0}/${target}·${c.streakP2L || 0}/${target}`;
       }).filter(Boolean).join("  ");
       if (streakLine) {
         lCard.appendChild(el("div", "letter-card-streaks", { text: streakLine }));
